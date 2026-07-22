@@ -34,7 +34,7 @@ class AnalyticsState:
             return persisted.read_text(encoding="utf-8")
         snapshot = self.snapshot()
         kpis = snapshot.get("kpis", {})
-        return render_prometheus_metrics(kpis if isinstance(kpis, dict) else {})
+        return render_prometheus_metrics(kpis if isinstance(kpis, dict) else {}, snapshot)
 
     def health(self) -> tuple[HTTPStatus, dict[str, Any]]:
         if not self.snapshot_path.exists():

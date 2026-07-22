@@ -120,6 +120,8 @@ class PlatformUsageAnalyzer:
         inactivity_days: int = 90,
         duplicate_similarity_threshold: float = 0.78,
         large_repository_threshold_mb: float = 500,
+        large_artifact_threshold_mb: float = 100,
+        excessive_artifact_storage_mb: float = 500,
         stale_artifact_days: int = 90,
         ci_activity_window_days: int = 30,
         stale_pipeline_days: int = 90,
@@ -135,6 +137,8 @@ class PlatformUsageAnalyzer:
         self.storage_analyzer = StorageAnalyzer(
             large_repository_threshold_mb=large_repository_threshold_mb,
             stale_artifact_days=stale_artifact_days,
+            large_artifact_threshold_mb=large_artifact_threshold_mb,
+            excessive_artifact_storage_mb=excessive_artifact_storage_mb,
         )
         self.cicd_analyzer = CICDUsageAnalyzer(
             activity_window_days=ci_activity_window_days,

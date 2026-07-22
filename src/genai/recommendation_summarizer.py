@@ -52,6 +52,9 @@ def _kpis(analysis: Mapping[str, Any]) -> dict[str, float]:
         "large_repositories": _number(
             candidate, "large_repositories", "large_projects", default=len(large)
         ),
+        "large_artifacts": _number(candidate, "large_artifacts"),
+        "artifact_retention_issues": _number(candidate, "artifact_retention_issues"),
+        "artifact_heavy_projects": _number(candidate, "artifact_heavy_projects"),
         "stale_artifacts": _number(candidate, "stale_artifacts", default=len(stale)),
         "projects_without_ci": _number(
             candidate,
@@ -62,6 +65,11 @@ def _kpis(analysis: Mapping[str, Any]) -> dict[str, float]:
             candidate,
             "pipeline_success_rate",
             default=_number(cicd, "pipeline_success_rate", "success_rate"),
+        ),
+        "ci_cd_adoption_rate": _number(candidate, "ci_cd_adoption_rate"),
+        "recent_commits": _number(candidate, "recent_commits"),
+        "active_developers_recent_window": _number(
+            candidate, "active_developers_recent_window"
         ),
         "storage_cleanup_potential_mb": _number(
             candidate,
@@ -77,7 +85,11 @@ def _priority_actions(kpis: Mapping[str, float]) -> list[str]:
         actions.append(
             "Review inactive projects with their owners before archiving; require an approval record."
         )
-    if kpis["stale_artifacts"] or kpis["storage_cleanup_potential_mb"]:
+    if (
+        kpis["stale_artifacts"]
+        or kpis["artifact_retention_issues"]
+        or kpis["storage_cleanup_potential_mb"]
+    ):
         actions.append(
             "Validate artifact retention rules in a dry run, then apply deletion only through an approved change."
         )
@@ -115,9 +127,13 @@ def deterministic_summary(analysis: Mapping[str, Any]) -> str:
         f"- Inactive project candidates: {int(kpis['inactive_projects'])}",
         f"- Possible duplicate repository pairs/groups: {int(kpis['duplicate_candidates'])}",
         f"- Large repository candidates: {int(kpis['large_repositories'])}",
+        f"- Large artifact candidates: {int(kpis['large_artifacts'])}",
+        f"- Artifact-retention issues: {int(kpis['artifact_retention_issues'])}",
         f"- Stale artifact candidates: {int(kpis['stale_artifacts'])}",
         f"- Projects without detected CI/CD: {int(kpis['projects_without_ci'])}",
         f"- Pipeline success rate: {success_text}",
+        f"- CI/CD adoption rate: {kpis['ci_cd_adoption_rate']:.1f}%",
+        f"- Recent commit records / active developers: {int(kpis['recent_commits'])} / {int(kpis['active_developers_recent_window'])}",
         f"- Estimated cleanup potential: {kpis['storage_cleanup_potential_mb']:.1f} MB ({cleanup_gb:.2f} GB)",
         "",
         "## Recommended next actions",

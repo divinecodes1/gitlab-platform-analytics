@@ -2,7 +2,7 @@
 
 Python-based analytics and automation for GitLab resource optimization, CI/CD usage reporting, dashboards, and human-reviewed cleanup recommendations.
 
-The project collects GitLab project, pipeline, artifact, and branch metadata; detects inactive or duplicate repositories and stale artifacts; calculates platform KPIs; and publishes CSV/JSON/Markdown, Prometheus, Elasticsearch, Grafana, Kibana, and Tableau-ready outputs. It runs locally with synthetic data, against a live GitLab group, in Docker Compose, or as a Kubernetes CronJob.
+The project collects GitLab project, pipeline, artifact, branch, and recent commit metadata; detects inactive or duplicate repositories and stale artifacts; calculates platform KPIs; and publishes CSV/JSON/Markdown/HTML, Prometheus, Elasticsearch, Grafana, Kibana, and Tableau-ready outputs. It runs locally with synthetic data, against a live GitLab group, in Docker Compose, or as a Kubernetes CronJob.
 
 > Safety boundary: this application discovers and ranks review candidates. It never archives or deletes GitLab resources. Every recommendation requires owner and policy approval.
 
@@ -11,7 +11,7 @@ The project collects GitLab project, pipeline, artifact, and branch metadata; de
 - GitLab REST API collection with pagination, encoded project paths, token authentication, typed errors, and offline-testable transport
 - Python analytics for inactivity, storage, stale artifacts, duplicate repositories, CI/CD adoption, pipeline health, and usage trends
 - Transparent 0–100 cleanup scoring with recorded evidence and an explicit approval flag
-- CSV, JSON, Markdown, Elasticsearch NDJSON, Prometheus, and Tableau-ready reporting
+- CSV, JSON, Markdown, HTML, Elasticsearch NDJSON, Prometheus, and Tableau-ready reporting
 - Grafana operational dashboard and Kibana saved-object assets
 - Dockerized execution with Elasticsearch, Kibana, Prometheus, Grafana, and an optional PostgreSQL profile
 - Kubernetes Deployment and scheduled CronJob with restricted security contexts
@@ -28,9 +28,13 @@ The included fictional dataset exercises every major path. Using the fixed demo 
 | Inactive project candidates | 4 |
 | Projects in possible duplicate pairs | 3 |
 | Large repositories | 2 |
+| Large artifacts | 2 |
+| Artifact-retention issues | 2 |
 | Stale artifacts | 4 |
 | Projects without detected CI/CD | 2 |
 | Pipeline success rate | 68.75% |
+| Commit records in the 90-day demo window | 10 |
+| Active developers (aggregate only) | 5 |
 | Estimated artifact cleanup potential | 640 MB |
 | Ranked project-review candidates | 7 |
 
@@ -71,6 +75,7 @@ Generated files appear in `reports/`, including:
 - `platform_usage_report.csv`
 - `pipeline_trends_report.csv`
 - `executive_summary.md`
+- `executive_summary.html`
 - `metrics.prom`
 - `elasticsearch_export.ndjson`
 - `tableau_project_usage.csv`
@@ -112,9 +117,10 @@ Use a token with only the read access needed for the target group. Raw snapshots
 
 ## Docker and dashboards
 
-Set local secret values first. Docker Compose reads them without committing them:
+Copy the template, then set local secret values. Docker Compose reads them without committing them:
 
 ```bash
+cp .env.example .env
 export GRAFANA_ADMIN_PASSWORD='replace-me'
 export POSTGRES_PASSWORD='replace-me'
 docker compose up --build
@@ -123,6 +129,7 @@ docker compose up --build
 On PowerShell:
 
 ```powershell
+Copy-Item .env.example .env
 $env:GRAFANA_ADMIN_PASSWORD = 'replace-me'
 $env:POSTGRES_PASSWORD = 'replace-me'
 docker compose up --build
@@ -247,4 +254,3 @@ tests/               client, collector, model, analytics, and reporting tests
 ## License
 
 MIT
-

@@ -99,10 +99,12 @@ class Settings:
     processed_dir: Path
     log_level: str
     inactivity_days: int
-    archive_days: int
     large_repository_mb: int
+    large_artifact_mb: int
+    excessive_artifact_storage_mb: int
     stale_artifact_days: int
     duplicate_threshold: int
+    commit_lookback_days: int
     request_timeout_seconds: int
     elasticsearch_url: str | None
     elasticsearch_index_prefix: str
@@ -133,10 +135,14 @@ class Settings:
             processed_dir=processed_dir,
             log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
             inactivity_days=_integer("INACTIVITY_DAYS", 90, 1),
-            archive_days=_integer("ARCHIVE_DAYS", 365, 1),
             large_repository_mb=_integer("LARGE_REPOSITORY_MB", 500, 1),
+            large_artifact_mb=_integer("LARGE_ARTIFACT_MB", 100, 1),
+            excessive_artifact_storage_mb=_integer(
+                "EXCESSIVE_ARTIFACT_STORAGE_MB", 500, 1
+            ),
             stale_artifact_days=_integer("STALE_ARTIFACT_DAYS", 30, 1),
             duplicate_threshold=_integer("DUPLICATE_THRESHOLD", 82, 1),
+            commit_lookback_days=_integer("COMMIT_LOOKBACK_DAYS", 90, 1),
             request_timeout_seconds=_integer("REQUEST_TIMEOUT_SECONDS", 30, 1),
             elasticsearch_url=(
                 _safe_http_url("ELASTICSEARCH_URL", elasticsearch_raw)

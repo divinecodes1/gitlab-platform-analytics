@@ -24,10 +24,14 @@ PROJECT_FIELDS = [
     "commit_count",
     "pipeline_count",
     "pipeline_success_rate",
+    "has_ci",
     "open_merge_requests",
     "open_issues",
     "inactive",
+    "days_inactive",
     "cleanup_score",
+    "cleanup_priority",
+    "recent_commit_count",
 ]
 
 PIPELINE_FIELDS = [
@@ -100,6 +104,7 @@ def _project_rows(analysis: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "commit_count": record.get("commit_count", ""),
                 "pipeline_count": record.get("pipeline_count", ""),
                 "pipeline_success_rate": record.get("pipeline_success_rate", ""),
+                "has_ci": record.get("has_ci", False),
                 "open_merge_requests": first(
                     record,
                     "open_merge_request_count",
@@ -108,7 +113,10 @@ def _project_rows(analysis: Mapping[str, Any]) -> list[dict[str, Any]]:
                 ),
                 "open_issues": first(record, "open_issue_count", "open_issues", "issue_count"),
                 "inactive": record.get("inactive", False),
+                "days_inactive": record.get("days_inactive", ""),
                 "cleanup_score": record.get("cleanup_score", ""),
+                "cleanup_priority": record.get("cleanup_priority", "None"),
+                "recent_commit_count": record.get("recent_commit_count", 0),
             }
         )
     return rows

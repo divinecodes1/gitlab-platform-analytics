@@ -30,7 +30,8 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging(level: str = "INFO", *, json_output: bool = False) -> None:
-    handler = logging.StreamHandler(sys.stdout)
+    # Keep stdout machine-readable for CLI JSON output.
+    handler = logging.StreamHandler(sys.stderr)
     if json_output:
         handler.setFormatter(JsonFormatter())
     else:

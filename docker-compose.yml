@@ -5,14 +5,16 @@ x-analytics-environment: &analytics-environment
   GITLAB_TOKEN_FILE: /run/secrets/gitlab_token
   GITLAB_GROUP_ID: ${GITLAB_GROUP_ID:-}
   REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-30}
+  COMMIT_LOOKBACK_DAYS: ${COMMIT_LOOKBACK_DAYS:-90}
   SAMPLE_DATA_DIR: /app/data/sample
   RAW_DATA_DIR: /app/data/raw
   PROCESSED_DATA_DIR: /app/data/processed
   OUTPUT_DIR: /app/reports
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   INACTIVITY_DAYS: ${INACTIVITY_DAYS:-90}
-  ARCHIVE_DAYS: ${ARCHIVE_DAYS:-365}
   LARGE_REPOSITORY_MB: ${LARGE_REPOSITORY_MB:-500}
+  LARGE_ARTIFACT_MB: ${LARGE_ARTIFACT_MB:-100}
+  EXCESSIVE_ARTIFACT_STORAGE_MB: ${EXCESSIVE_ARTIFACT_STORAGE_MB:-500}
   STALE_ARTIFACT_DAYS: ${STALE_ARTIFACT_DAYS:-30}
   DUPLICATE_THRESHOLD: ${DUPLICATE_THRESHOLD:-82}
   ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-http://elasticsearch:9200}
@@ -23,7 +25,6 @@ x-analytics-environment: &analytics-environment
   OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
   OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
   OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
-  DATABASE_URL: ${DATABASE_URL:-}
 
 x-runtime-security: &runtime-security
   security_opt:
@@ -199,13 +200,13 @@ services:
 
 secrets:
   gitlab_token:
-    environment: GITLAB_TOKEN
+    environment: "GITLAB_TOKEN"
   openai_api_key:
-    environment: OPENAI_API_KEY
+    environment: "OPENAI_API_KEY"
   grafana_admin_password:
-    environment: GRAFANA_ADMIN_PASSWORD
+    environment: "GRAFANA_ADMIN_PASSWORD"
   postgres_password:
-    environment: POSTGRES_PASSWORD
+    environment: "POSTGRES_PASSWORD"
 
 volumes:
   elasticsearch-data:

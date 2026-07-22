@@ -4,6 +4,7 @@ cache:
 timeout: 10m0s
 format: table
 exit-code: 1
+exit-on-eol: 1
 severity:
   - HIGH
   - CRITICAL

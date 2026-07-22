@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from src.reporting import (
     export_tableau_workbooks,
     render_prometheus_metrics,
     write_csv,
+    write_html_report,
     write_json_report,
 )
 from src.service import serve
@@ -37,6 +39,7 @@ DATASET_FILES = {
     "pipelines": "pipelines.json",
     "artifacts": "artifacts.json",
     "branches": "branches.json",
+    "commits": "commits.json",
 }
 
 
@@ -75,8 +78,13 @@ def collect_live(settings: Settings) -> dict[str, list[dict[str, Any]]]:
     branch_collector = BranchCollector(client)
 
     LOGGER.info("Collecting GitLab projects", extra={"group_id": settings.gitlab_group_id})
+    if settings.gitlab_group_id is None and settings.gitlab_token is None:
+        raise ValueError(
+            "Live collection without a token requires GITLAB_GROUP_ID to avoid an unbounded public-project query"
+        )
     projects = project_collector.collect_projects(
         group_id=settings.gitlab_group_id,
+        membership=True if settings.gitlab_group_id is None else None,
         save_to=settings.raw_dir / "projects.json",
     )
     LOGGER.info("Collecting pipeline metadata for %d project(s)", len(projects))
@@ -91,11 +99,19 @@ def collect_live(settings: Settings) -> dict[str, list[dict[str, Any]]]:
     branches = branch_collector.collect_branches(
         projects, save_to=settings.raw_dir / "branches.json"
     )
+    commit_since = (datetime.now(UTC) - timedelta(days=settings.commit_lookback_days)).isoformat()
+    LOGGER.info("Collecting commits from the last %d day(s)", settings.commit_lookback_days)
+    commits = branch_collector.collect_commits(
+        projects,
+        since=commit_since,
+        save_to=settings.raw_dir / "commits.json",
+    )
     return {
         "projects": projects,
         "pipelines": pipelines,
         "artifacts": artifacts,
         "branches": branches,
+        "commits": commits,
     }
 
 
@@ -110,7 +126,9 @@ def _models(
 
 
 def _project_usage_rows(
-    projects: Sequence[Project], analysis: Mapping[str, Any]
+    projects: Sequence[Project],
+    analysis: Mapping[str, Any],
+    commits: Sequence[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
     inactivity = {
         str(item.get("project_id")): item
@@ -132,6 +150,7 @@ def _project_usage_rows(
         for item in analysis.get("cleanup_candidates", [])
         if isinstance(item, Mapping)
     }
+    recent_commits = Counter(str(commit.get("project_id")) for commit in commits)
 
     rows: list[dict[str, Any]] = []
     for project in projects:
@@ -149,9 +168,12 @@ def _project_usage_rows(
                 "storage_size_mb": storage_row.get("storage_size_mb", project.storage_size_mb),
                 "artifact_size_mb": storage_row.get("artifact_size_mb", 0),
                 "pipeline_success_rate": cicd_row.get("pipeline_success_rate", 0),
+                "has_ci": cicd_row.get("has_ci", False),
                 "inactive": bool(inactivity_row),
                 "days_inactive": inactivity_row.get("days_inactive"),
                 "cleanup_score": cleanup_row.get("cleanup_score", 0),
+                "cleanup_priority": cleanup_row.get("cleanup_priority", "None"),
+                "recent_commit_count": recent_commits[key],
             }
         )
     return rows
@@ -177,6 +199,7 @@ def _canonicalize_analysis(
     pipelines: Sequence[Pipeline],
     artifacts: Sequence[Artifact],
     branches: Sequence[Branch],
+    commits: Sequence[Mapping[str, Any]],
     *,
     source: str,
 ) -> dict[str, Any]:
@@ -217,12 +240,53 @@ def _canonicalize_analysis(
     analysis["pipelines"] = _pipeline_rows(pipelines, projects)
     analysis["artifacts"] = [artifact.to_dict() for artifact in artifacts]
     analysis["branches"] = [branch.to_dict() for branch in branches]
-    analysis["project_usage"] = _project_usage_rows(projects, analysis)
+    analysis["project_usage"] = _project_usage_rows(projects, analysis, commits)
     cicd = analysis.get("cicd", {})
     analysis["pipeline_trends"] = (
         cicd.get("pipeline_trends", []) if isinstance(cicd, Mapping) else []
     )
+    commit_trends, active_developers = _commit_activity_trends(commits)
+    analysis["developer_activity_trends"] = commit_trends
+    analysis["kpis"]["recent_commits"] = len(commits)
+    analysis["kpis"]["active_developers_recent_window"] = active_developers
     return analysis
+
+
+def _commit_activity_trends(
+    commits: Sequence[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], int]:
+    """Aggregate commit behavior without publishing names, messages, or email addresses."""
+    monthly: dict[str, dict[str, Any]] = defaultdict(
+        lambda: {"commit_count": 0, "authors": set(), "projects": set(), "verified": 0}
+    )
+    all_authors: set[str] = set()
+    for commit in commits:
+        timestamp = parse_datetime(commit.get("committed_date") or commit.get("created_at"))
+        if timestamp is None:
+            continue
+        month = timestamp.strftime("%Y-%m")
+        bucket = monthly[month]
+        bucket["commit_count"] += 1
+        author = str(commit.get("author_email") or commit.get("author_name") or "").casefold()
+        if author:
+            bucket["authors"].add(author)
+            all_authors.add(author)
+        project_id = commit.get("project_id")
+        if project_id is not None:
+            bucket["projects"].add(str(project_id))
+        if str(commit.get("verification_status") or "").lower() in {"verified", "valid"}:
+            bucket["verified"] += 1
+    trends = [
+        {
+            "month": month,
+            "commit_count": values["commit_count"],
+            "active_developer_count": len(values["authors"]),
+            "active_project_count": len(values["projects"]),
+            "verified_commit_rate": round(values["verified"] / values["commit_count"] * 100, 2),
+        }
+        for month, values in sorted(monthly.items())
+    ]
+    return trends, len(all_authors)
 
 
 def _elasticsearch_documents(analysis: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -283,13 +347,14 @@ def write_reports(
             settings.output_dir / "pipeline_trends_report.csv",
             analysis.get("pipeline_trends", []),
         ),
+        write_html_report(settings.output_dir / "executive_summary.html", analysis),
     ]
     created.extend(export_tableau_workbooks(settings.output_dir, analysis))
     summary_path = settings.output_dir / "executive_summary.md"
     atomic_write_text(summary_path, summary)
     created.append(summary_path)
     metrics_path = settings.output_dir / "metrics.prom"
-    atomic_write_text(metrics_path, render_prometheus_metrics(analysis.get("kpis", {})))
+    atomic_write_text(metrics_path, render_prometheus_metrics(analysis.get("kpis", {}), analysis))
     created.append(metrics_path)
 
     documents = _elasticsearch_documents(analysis)
@@ -330,10 +395,20 @@ def run_pipeline(
 
     projects, pipelines, artifacts, branches = _models(dataset)
     reference = parse_datetime(as_of) if as_of else datetime.now(UTC)
+    commit_cutoff = reference - timedelta(days=settings.commit_lookback_days)
+    commits = [
+        commit
+        for commit in dataset.get("commits", [])
+        if (timestamp := parse_datetime(commit.get("committed_date") or commit.get("created_at")))
+        is not None
+        and timestamp >= commit_cutoff
+    ]
     analyzer = PlatformUsageAnalyzer(
         inactivity_days=settings.inactivity_days,
         duplicate_similarity_threshold=settings.duplicate_threshold,
         large_repository_threshold_mb=settings.large_repository_mb,
+        large_artifact_threshold_mb=settings.large_artifact_mb,
+        excessive_artifact_storage_mb=settings.excessive_artifact_storage_mb,
         stale_artifact_days=settings.stale_artifact_days,
     )
     analysis = analyzer.analyze(projects, pipelines, artifacts, branches, now=reference)
@@ -343,6 +418,7 @@ def run_pipeline(
         pipelines,
         artifacts,
         branches,
+        commits,
         source=selected,
     )
     write_json_report(settings.processed_dir / "latest_analysis.json", analysis)

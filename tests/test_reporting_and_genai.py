@@ -30,7 +30,17 @@ def test_deterministic_summary_is_evidence_grounded_and_requires_approval() -> N
 
 def test_prometheus_metrics_converts_percent_and_megabytes() -> None:
     output = render_prometheus_metrics(
-        {"pipeline_success_rate": 80, "storage_cleanup_potential_mb": 2}
+        {"pipeline_success_rate": 80, "storage_cleanup_potential_mb": 2},
+        {
+            "inactive_project_age_buckets": {"365_plus_days": 3},
+            "storage_by_namespace": [
+                {
+                    "namespace": "platform",
+                    "storage_size_bytes": 1024,
+                    "storage_cleanup_potential_bytes": 256,
+                }
+            ],
+        },
     )
 
     assert "gitlab_analytics_pipeline_success_ratio" in output
@@ -39,6 +49,8 @@ def test_prometheus_metrics_converts_percent_and_megabytes() -> None:
         'gitlab_analytics_cleanup_potential_bytes{source="gitlab-platform-analytics"} 2.09715e+06'
         in output
     )
+    assert 'gitlab_analytics_inactive_age_bucket{bucket="365_plus_days"} 3' in output
+    assert 'gitlab_analytics_namespace_storage_bytes{namespace="platform"} 1024' in output
 
 
 def test_tableau_exports_have_stable_headers(tmp_path) -> None:
