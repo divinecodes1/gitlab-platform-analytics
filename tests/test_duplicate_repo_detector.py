@@ -47,4 +47,3 @@ def test_transitive_duplicate_pairs_are_grouped() -> None:
     groups = detector.group_duplicates(projects)
     assert len(groups) == 1
     assert len(groups[0]["projects"]) == 3
-

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from contextlib import suppress
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -36,10 +37,8 @@ def atomic_write_text(path: Path, content: str) -> None:
             os.fsync(stream.fileno())
         os.replace(temporary_name, path)
     except Exception:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary_name)
-        except FileNotFoundError:
-            pass
         raise
 
 
@@ -57,4 +56,3 @@ def read_json(path: Path, default: Any = None) -> Any:
         raise FileNotFoundError(path)
     with path.open(encoding="utf-8") as stream:
         return json.load(stream)
-

@@ -44,7 +44,10 @@ def _kpis(analysis: Mapping[str, Any]) -> dict[str, float]:
         "total_projects": _number(candidate, "total_projects", default=len(projects)),
         "inactive_projects": _number(candidate, "inactive_projects", default=len(inactive)),
         "duplicate_candidates": _number(
-            candidate, "duplicate_candidates", "duplicate_repository_candidates", default=len(duplicates)
+            candidate,
+            "duplicate_candidates",
+            "duplicate_repository_candidates",
+            default=len(duplicates),
         ),
         "large_repositories": _number(
             candidate, "large_repositories", "large_projects", default=len(large)
@@ -89,7 +92,9 @@ def _priority_actions(kpis: Mapping[str, float]) -> list[str]:
     if kpis["pipeline_success_rate"] and kpis["pipeline_success_rate"] < 80:
         actions.append("Triage recurring pipeline failures by project and failure stage.")
     if not actions:
-        actions.append("Continue scheduled measurement and review threshold calibration with platform owners.")
+        actions.append(
+            "Continue scheduled measurement and review threshold calibration with platform owners."
+        )
     return actions
 
 
@@ -119,7 +124,7 @@ def deterministic_summary(analysis: Mapping[str, Any]) -> str:
         "",
         *[f"{index}. {action}" for index, action in enumerate(actions, start=1)],
         "",
-        "> Recommendations are review candidates, not deletion instructions. Validate ownership, retention, legal, and recovery requirements before any cleanup.",
+        "> Recommendations are review candidates, not deletion instructions. Validate ownership, retention, legal, and recovery requirements before archive or deletion.",
         "",
     ]
     return "\n".join(lines)
@@ -189,7 +194,14 @@ class RecommendationSummarizer:
             if selected == "openai":
                 return self._openai(analysis), "openai"
             raise ValueError(f"Unsupported summary provider: {selected}")
-        except (HTTPError, URLError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        except (
+            HTTPError,
+            URLError,
+            TimeoutError,
+            ValueError,
+            KeyError,
+            json.JSONDecodeError,
+        ) as exc:
             LOGGER.warning("GenAI summary failed; using rules fallback: %s", exc)
             return fallback, "rules-fallback"
 
@@ -258,4 +270,3 @@ class RecommendationSummarizer:
         if not isinstance(decoded, dict):
             raise ValueError("GenAI provider returned an invalid JSON object")
         return decoded
-

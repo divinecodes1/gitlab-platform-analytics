@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from difflib import SequenceMatcher
 from itertools import combinations
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from src.models import Project, as_project
-
 
 ProjectInput = Project | Mapping[str, Any]
 
@@ -38,9 +38,7 @@ def normalize_repository_name(name: str) -> str:
     """Remove punctuation and common copy/version suffixes from a repo name."""
 
     tokens = _tokens(name)
-    while tokens and (
-        tokens[-1] in _COPY_MARKERS or _TRAILING_VERSION.match(tokens[-1])
-    ):
+    while tokens and (tokens[-1] in _COPY_MARKERS or _TRAILING_VERSION.match(tokens[-1])):
         tokens.pop()
     return " ".join(tokens)
 
@@ -53,7 +51,7 @@ def _ratio(left: str, right: str, *, use_rapidfuzz: bool = True) -> float:
         return baseline
     try:
         from rapidfuzz.fuzz import ratio as rapid_ratio  # type: ignore[import-not-found]
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         return baseline
     return max(baseline, float(rapid_ratio(left, right)) / 100.0)
 
@@ -97,9 +95,7 @@ class DuplicateRepositoryDetector:
         self.min_name_similarity = _threshold(min_name_similarity)
         self.use_rapidfuzz = use_rapidfuzz
 
-    def compare(
-        self, left: ProjectInput, right: ProjectInput
-    ) -> dict[str, Any]:
+    def compare(self, left: ProjectInput, right: ProjectInput) -> dict[str, Any]:
         first = as_project(left)
         second = as_project(right)
         raw_left = " ".join(_tokens(first.name))
@@ -107,16 +103,10 @@ class DuplicateRepositoryDetector:
         canonical_left = normalize_repository_name(first.name)
         canonical_right = normalize_repository_name(second.name)
 
-        raw_name_score = _ratio(
-            raw_left, raw_right, use_rapidfuzz=self.use_rapidfuzz
-        )
-        canonical_score = _ratio(
-            canonical_left, canonical_right, use_rapidfuzz=self.use_rapidfuzz
-        )
+        raw_name_score = _ratio(raw_left, raw_right, use_rapidfuzz=self.use_rapidfuzz)
+        canonical_score = _ratio(canonical_left, canonical_right, use_rapidfuzz=self.use_rapidfuzz)
         copy_pattern = (
-            canonical_left == canonical_right
-            and canonical_left != ""
-            and raw_left != raw_right
+            canonical_left == canonical_right and canonical_left != "" and raw_left != raw_right
         )
         name_score = max(raw_name_score, canonical_score)
 
@@ -154,9 +144,8 @@ class DuplicateRepositoryDetector:
 
         enough_name_evidence = name_score >= self.min_name_similarity
         metadata_override = description_score >= 0.90 and structure_score >= 0.80
-        is_duplicate = (
-            score >= self.similarity_threshold
-            and (enough_name_evidence or metadata_override)
+        is_duplicate = score >= self.similarity_threshold and (
+            enough_name_evidence or metadata_override
         )
 
         reasons: list[str] = []
@@ -267,8 +256,10 @@ class DuplicateRepositoryDetector:
             group_pairs = [
                 pair
                 for pair in pair_list
-                if str(pair["project_a"].get("id") or pair["project_a"].get("path_with_namespace")) in key_set
-                and str(pair["project_b"].get("id") or pair["project_b"].get("path_with_namespace")) in key_set
+                if str(pair["project_a"].get("id") or pair["project_a"].get("path_with_namespace"))
+                in key_set
+                and str(pair["project_b"].get("id") or pair["project_b"].get("path_with_namespace"))
+                in key_set
             ]
             output.append(
                 {
@@ -281,7 +272,9 @@ class DuplicateRepositoryDetector:
                     "recommendation": "Review group for consolidation",
                 }
             )
-        return sorted(output, key=lambda group: (-len(group["projects"]), -group["max_similarity_score"]))
+        return sorted(
+            output, key=lambda group: (-len(group["projects"]), -group["max_similarity_score"])
+        )
 
 
 DuplicateRepoDetector = DuplicateRepositoryDetector
@@ -293,9 +286,7 @@ def detect_duplicate_repositories(
     *,
     threshold: float | None = None,
 ) -> list[dict[str, Any]]:
-    return DuplicateRepositoryDetector(
-        similarity_threshold, threshold=threshold
-    ).detect(projects)
+    return DuplicateRepositoryDetector(similarity_threshold, threshold=threshold).detect(projects)
 
 
 find_duplicate_repositories = detect_duplicate_repositories

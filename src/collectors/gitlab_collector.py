@@ -9,7 +9,6 @@ from typing import Any, TypeAlias
 
 from ..gitlab_client import GitLabClient
 
-
 JsonRecord: TypeAlias = dict[str, Any]
 ProjectReference: TypeAlias = str | int | Mapping[str, Any]
 
@@ -56,10 +55,14 @@ def _namespace_fields(project: Mapping[str, Any]) -> tuple[Any, str | None, str 
     namespace = project.get("namespace")
     if isinstance(namespace, Mapping):
         namespace_id = namespace.get("id")
-        namespace_name = namespace.get("full_path") or namespace.get("path") or namespace.get("name")
+        namespace_name = (
+            namespace.get("full_path") or namespace.get("path") or namespace.get("name")
+        )
         namespace_kind = namespace.get("kind")
-        return namespace_id, str(namespace_name) if namespace_name is not None else None, (
-            str(namespace_kind) if namespace_kind is not None else None
+        return (
+            namespace_id,
+            str(namespace_name) if namespace_name is not None else None,
+            (str(namespace_kind) if namespace_kind is not None else None),
         )
     return None, str(namespace) if namespace is not None else None, None
 

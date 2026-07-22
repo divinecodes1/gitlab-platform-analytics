@@ -32,4 +32,3 @@ def write_csv(
     destination = ensure_path(path)
     atomic_write_text(destination, buffer.getvalue())
     return destination
-

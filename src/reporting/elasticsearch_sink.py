@@ -24,7 +24,9 @@ class ElasticsearchSink:
             payload = dict(document)
             payload.setdefault("@timestamp", timestamp.isoformat())
             lines.append(json.dumps({"index": {"_index": index}}, separators=(",", ":")))
-            lines.append(json.dumps(payload, default=str, ensure_ascii=False, separators=(",", ":")))
+            lines.append(
+                json.dumps(payload, default=str, ensure_ascii=False, separators=(",", ":"))
+            )
             count += 1
         if not count:
             return 0
@@ -38,7 +40,8 @@ class ElasticsearchSink:
         with urlopen(request, timeout=self.timeout_seconds) as response:
             result = json.loads(response.read().decode("utf-8"))
         if result.get("errors"):
-            failures = [item for item in result.get("items", []) if item.get("index", {}).get("error")]
+            failures = [
+                item for item in result.get("items", []) if item.get("index", {}).get("error")
+            ]
             raise RuntimeError(f"Elasticsearch rejected {len(failures)} document(s)")
         return count
-

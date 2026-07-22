@@ -140,9 +140,7 @@ class PipelineCollector:
                 if value is not None:
                     query[key] = value
             records.extend(
-                normalize_pipeline(
-                    item, project_id=project_id, project_path=project_path
-                )
+                normalize_pipeline(item, project_id=project_id, project_path=project_path)
                 for item in self.client.get_project_pipelines(project_id, query)
             )
         self._persist(records, save_to)
@@ -162,9 +160,7 @@ class PipelineCollector:
         project_id: str | int | None = None,
         project_path: str | None = None,
     ) -> JsonRecord:
-        return normalize_pipeline(
-            pipeline, project_id=project_id, project_path=project_path
-        )
+        return normalize_pipeline(pipeline, project_id=project_id, project_path=project_path)
 
 
 __all__ = ["PipelineCollector", "normalize_pipeline"]

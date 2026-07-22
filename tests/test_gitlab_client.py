@@ -18,11 +18,7 @@ from src.gitlab_client import (
 
 class FakeResponse:
     def __init__(self, payload, *, status=200, headers=None):
-        self._body = (
-            payload
-            if isinstance(payload, bytes)
-            else json.dumps(payload).encode("utf-8")
-        )
+        self._body = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
         self.status = status
         self.headers = headers or {"Content-Type": "application/json"}
 
@@ -99,9 +95,7 @@ class GitLabClientTests(unittest.TestCase):
             FakeResponse([{"id": 1}, {"id": 2}], headers={"X-Next-Page": "2"}),
             FakeResponse([{"id": 3}], headers={"X-Next-Page": ""}),
         )
-        client = GitLabClient(
-            "https://gitlab.example", per_page=2, transport=transport
-        )
+        client = GitLabClient("https://gitlab.example", per_page=2, transport=transport)
 
         records = client.get_all("projects", {"membership": True})
 
@@ -118,20 +112,14 @@ class GitLabClientTests(unittest.TestCase):
             FakeResponse([{"id": 1}], headers={"Link": f'<{next_url}>; rel="next"'}),
             FakeResponse([{"id": 2}], headers={"X-Next-Page": ""}),
         )
-        client = GitLabClient(
-            "https://gitlab.example", per_page=1, transport=transport
-        )
+        client = GitLabClient("https://gitlab.example", per_page=1, transport=transport)
 
         self.assertEqual(client.get_all("projects"), [{"id": 1}, {"id": 2}])
         self.assertEqual(transport.requests[1].full_url, next_url)
 
     def test_falls_back_to_page_length_when_headers_are_absent(self):
-        transport = QueueTransport(
-            FakeResponse([1, 2]), FakeResponse([], headers={})
-        )
-        client = GitLabClient(
-            "https://gitlab.example", per_page=2, transport=transport
-        )
+        transport = QueueTransport(FakeResponse([1, 2]), FakeResponse([], headers={}))
+        client = GitLabClient("https://gitlab.example", per_page=2, transport=transport)
 
         self.assertEqual(client.get_all("projects"), [1, 2])
         self.assertEqual(len(transport.requests), 2)
@@ -153,9 +141,7 @@ class GitLabClientTests(unittest.TestCase):
             headers,
             BytesIO(b'{"message":"insufficient scope"}'),
         )
-        client = GitLabClient(
-            "https://gitlab.example", transport=QueueTransport(error)
-        )
+        client = GitLabClient("https://gitlab.example", transport=QueueTransport(error))
 
         with self.assertRaises(GitLabHTTPError) as raised:
             client.get("projects")

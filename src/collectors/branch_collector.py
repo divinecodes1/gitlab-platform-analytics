@@ -78,9 +78,7 @@ def normalize_branch(
     if not isinstance(commit, Mapping):
         commit = {}
     branch_name = branch.get("name")
-    resolved_project_id = (
-        project_id if project_id is not None else branch.get("project_id")
-    )
+    resolved_project_id = project_id if project_id is not None else branch.get("project_id")
     head = normalize_commit(
         commit,
         project_id=resolved_project_id,
@@ -161,9 +159,7 @@ class BranchCollector:
             project_id, project_path = project_context(project)
             branches = self.client.get_project_branches(project_id, query)
             records.extend(
-                normalize_branch(
-                    branch, project_id=project_id, project_path=project_path
-                )
+                normalize_branch(branch, project_id=project_id, project_path=project_path)
                 for branch in branches
             )
         self._save(records, save_to, self.output_path)
@@ -203,17 +199,13 @@ class BranchCollector:
             project_id, project_path = project_context(project)
             commits = self.client.get_project_commits(project_id, query)
             records.extend(
-                normalize_commit(
-                    commit, project_id=project_id, project_path=project_path
-                )
+                normalize_commit(commit, project_id=project_id, project_path=project_path)
                 for commit in commits
             )
         self._save(records, save_to, self.commits_output_path)
         return records
 
-    def collect_project_commits(
-        self, project: ProjectReference, **kwargs: Any
-    ) -> list[JsonRecord]:
+    def collect_project_commits(self, project: ProjectReference, **kwargs: Any) -> list[JsonRecord]:
         return self.collect_commits(project, **kwargs)
 
     def collect(
@@ -230,9 +222,7 @@ class BranchCollector:
         project_id: str | int | None = None,
         project_path: str | None = None,
     ) -> JsonRecord:
-        return normalize_branch(
-            branch, project_id=project_id, project_path=project_path
-        )
+        return normalize_branch(branch, project_id=project_id, project_path=project_path)
 
 
 __all__ = ["BranchCollector", "normalize_branch", "normalize_commit"]

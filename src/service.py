@@ -116,4 +116,3 @@ def serve(output_dir: Path, host: str = "0.0.0.0", port: int = 8080) -> None:
         LOGGER.info("Stopping analytics service")
     finally:
         server.server_close()
-

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from src.analytics.inactive_project_detector import InactiveProjectDetector
 
-
 NOW = "2026-01-01T00:00:00Z"
 
 
@@ -54,9 +53,6 @@ def test_open_work_can_be_configured_to_block_inactive_classification() -> None:
         "last_activity_at": "2020-01-01T00:00:00Z",
         "open_merge_requests_count": 1,
     }
-    finding = InactiveProjectDetector(
-        90, require_no_open_work=True
-    ).assess([project], now=NOW)[0]
+    finding = InactiveProjectDetector(90, require_no_open_work=True).assess([project], now=NOW)[0]
     assert finding["inactive"] is False
     assert finding["warnings"] == ["1 open merge request(s)"]
-

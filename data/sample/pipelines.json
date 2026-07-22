@@ -1,0 +1,19 @@
+[
+  {"id": 5001, "project_id": 101, "status": "success", "ref": "main", "source": "push", "created_at": "2026-07-18T14:00:00Z", "updated_at": "2026-07-18T14:10:00Z", "duration": 420},
+  {"id": 5002, "project_id": 101, "status": "failed", "ref": "feature/refund", "source": "merge_request_event", "created_at": "2026-07-16T11:00:00Z", "updated_at": "2026-07-16T11:06:00Z", "duration": 360},
+  {"id": 5003, "project_id": 101, "status": "success", "ref": "main", "source": "push", "created_at": "2026-07-14T09:00:00Z", "updated_at": "2026-07-14T09:08:00Z", "duration": 480},
+  {"id": 5101, "project_id": 102, "status": "success", "ref": "main", "source": "push", "created_at": "2026-07-20T09:55:00Z", "updated_at": "2026-07-20T10:05:00Z", "duration": 600},
+  {"id": 5102, "project_id": 102, "status": "success", "ref": "feature/oidc", "source": "merge_request_event", "created_at": "2026-07-17T08:30:00Z", "updated_at": "2026-07-17T08:39:00Z", "duration": 540},
+  {"id": 5201, "project_id": 103, "status": "success", "ref": "main", "source": "push", "created_at": "2025-08-28T11:50:00Z", "updated_at": "2025-08-28T12:00:00Z", "duration": 600},
+  {"id": 5301, "project_id": 104, "status": "success", "ref": "main", "source": "push", "created_at": "2024-10-30T08:50:00Z", "updated_at": "2024-10-30T09:00:00Z", "duration": 600},
+  {"id": 5401, "project_id": 105, "status": "failed", "ref": "master", "source": "schedule", "created_at": "2023-12-11T10:00:00Z", "updated_at": "2023-12-11T10:30:00Z", "duration": 1800},
+  {"id": 5501, "project_id": 107, "status": "success", "ref": "main", "source": "schedule", "created_at": "2026-07-19T05:40:00Z", "updated_at": "2026-07-19T06:10:00Z", "duration": 1800},
+  {"id": 5502, "project_id": 107, "status": "success", "ref": "main", "source": "schedule", "created_at": "2026-07-12T05:40:00Z", "updated_at": "2026-07-12T06:09:00Z", "duration": 1740},
+  {"id": 5601, "project_id": 109, "status": "success", "ref": "main", "source": "push", "created_at": "2026-07-21T08:12:00Z", "updated_at": "2026-07-21T08:20:00Z", "duration": 480},
+  {"id": 5602, "project_id": 109, "status": "success", "ref": "main", "source": "schedule", "created_at": "2026-07-20T06:00:00Z", "updated_at": "2026-07-20T06:07:00Z", "duration": 420},
+  {"id": 5603, "project_id": 109, "status": "failed", "ref": "feature/changelog", "source": "merge_request_event", "created_at": "2026-07-19T12:00:00Z", "updated_at": "2026-07-19T12:05:00Z", "duration": 300},
+  {"id": 5701, "project_id": 110, "status": "failed", "ref": "main", "source": "push", "created_at": "2026-07-21T13:25:00Z", "updated_at": "2026-07-21T13:35:00Z", "duration": 600},
+  {"id": 5702, "project_id": 110, "status": "failed", "ref": "feature/navigation", "source": "merge_request_event", "created_at": "2026-07-20T15:00:00Z", "updated_at": "2026-07-20T15:09:00Z", "duration": 540},
+  {"id": 5703, "project_id": 110, "status": "success", "ref": "main", "source": "push", "created_at": "2026-07-18T10:00:00Z", "updated_at": "2026-07-18T10:12:00Z", "duration": 720}
+]
+

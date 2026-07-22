@@ -11,6 +11,8 @@ data:
   GITLAB_GROUP_ID: ""
   REQUEST_TIMEOUT_SECONDS: "30"
   SAMPLE_DATA_DIR: "/app/data/sample"
+  RAW_DATA_DIR: "/app/data/raw"
+  PROCESSED_DATA_DIR: "/app/data/processed"
   OUTPUT_DIR: "/app/reports"
   LOG_LEVEL: "INFO"
   INACTIVITY_DAYS: "90"

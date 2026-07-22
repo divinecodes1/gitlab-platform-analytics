@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from statistics import mean
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from src.models import (
     Pipeline,
@@ -18,7 +19,6 @@ from src.models import (
     parse_datetime,
     utc_now,
 )
-
 
 ProjectInput = Project | Mapping[str, Any]
 PipelineInput = Pipeline | Mapping[str, Any]
@@ -95,11 +95,7 @@ class CICDUsageAnalyzer:
             pipeline.activity_at is not None and pipeline.activity_at >= recent_cutoff
             for pipeline in pipeline_items
         )
-        has_ci = bool(
-            pipeline_count
-            or item.last_pipeline_status
-            or latest_pipeline is not None
-        )
+        has_ci = bool(pipeline_count or item.last_pipeline_status or latest_pipeline is not None)
         stale_ci = bool(
             has_ci
             and last_pipeline_age is not None
@@ -123,9 +119,7 @@ class CICDUsageAnalyzer:
             "failed_count": failed_count,
             "pipeline_success_rate": _percent(success_count, denominator),
             "pipeline_failure_rate": _percent(failed_count, denominator),
-            "pipeline_runs_last_30_days": recent_count
-            if self.activity_window_days == 30
-            else None,
+            "pipeline_runs_last_30_days": recent_count if self.activity_window_days == 30 else None,
             "pipeline_runs_in_window": recent_count,
             "activity_window_days": self.activity_window_days,
             "last_pipeline_at": isoformat_utc(latest_pipeline),
@@ -133,17 +127,16 @@ class CICDUsageAnalyzer:
             "last_pipeline_status": (
                 max(
                     pipeline_items,
-                    key=lambda pipeline: pipeline.activity_at
-                    or datetime.min.replace(tzinfo=reference.tzinfo),
+                    key=lambda pipeline: (
+                        pipeline.activity_at or datetime.min.replace(tzinfo=reference.tzinfo)
+                    ),
                 ).status
                 if pipeline_items
                 else item.last_pipeline_status
             ),
             "stale_ci": stale_ci,
             "status_counts": dict(sorted(statuses.items())),
-            "average_pipeline_duration_seconds": (
-                round(mean(durations), 2) if durations else None
-            ),
+            "average_pipeline_duration_seconds": (round(mean(durations), 2) if durations else None),
             "recommendation": (
                 "Add a GitLab CI pipeline"
                 if not has_ci
@@ -166,9 +159,7 @@ class CICDUsageAnalyzer:
             pipeline = as_pipeline(pipeline_input)
             by_project[_project_key(pipeline.project_id)].append(pipeline)
         findings = [
-            self.analyze_project(
-                project, by_project.get(_project_key(project.id), ())
-            )
+            self.analyze_project(project, by_project.get(_project_key(project.id), ()))
             for project in project_items
         ]
         return [finding for finding in findings if not finding["has_ci"]]
@@ -275,9 +266,7 @@ class CICDUsageAnalyzer:
             ),
             "activity_window_days": self.activity_window_days,
             "stale_ci_project_count": len(stale_projects),
-            "average_pipeline_duration_seconds": (
-                round(mean(durations), 2) if durations else None
-            ),
+            "average_pipeline_duration_seconds": (round(mean(durations), 2) if durations else None),
             "status_counts": dict(sorted(status_counts.items())),
             "projects_without_ci": projects_without_ci,
             "stale_ci_projects": stale_projects,

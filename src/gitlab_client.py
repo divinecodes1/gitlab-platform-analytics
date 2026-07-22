@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Iterator, Mapping, Protocol
+from typing import Any, Protocol
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlparse, urlunparse
 from urllib.request import Request, build_opener
-
 
 JsonValue = dict[str, Any] | list[Any] | str | int | float | bool | None
 
@@ -60,7 +60,11 @@ class _ResponseLike(Protocol):
     def getcode(self) -> int: ...
 
 
-Transport = Callable[..., _ResponseLike] | Any
+class _OpenerLike(Protocol):
+    def open(self, request: Request, *, timeout: float) -> _ResponseLike: ...
+
+
+Transport = Callable[..., _ResponseLike] | _OpenerLike
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,9 +137,9 @@ class GitLabClient:
         path = parsed.path.rstrip("/")
         if not re.search(r"/api/v\d+$", path, flags=re.IGNORECASE):
             path = f"{path}/api/v4" if path else "/api/v4"
-        self.base_url = urlunparse(
-            (parsed.scheme.lower(), parsed.netloc, path, "", "", "")
-        ).rstrip("/")
+        self.base_url = urlunparse((parsed.scheme.lower(), parsed.netloc, path, "", "", "")).rstrip(
+            "/"
+        )
         self.token = token.strip() if token else None
         self.auth_type = self._normalise_auth_type(auth_type)
         self.timeout = float(timeout)
@@ -182,11 +186,9 @@ class GitLabClient:
         for key, value in (params or {}).items():
             if value is None:
                 continue
-            values: Iterable[Any]
-            if isinstance(value, (list, tuple, set, frozenset)):
-                values = value
-            else:
-                values = (value,)
+            values: Iterable[Any] = (
+                value if isinstance(value, (list, tuple, set, frozenset)) else (value,)
+            )
             for item in values:
                 if item is None:
                     continue
@@ -234,7 +236,7 @@ class GitLabClient:
         content_type = _header(headers, "Content-Type") or ""
         match = re.search(r"charset=([^;\s]+)", content_type, flags=re.IGNORECASE)
         if match:
-            charset = match.group(1).strip('"\'')
+            charset = match.group(1).strip("\"'")
         try:
             text = raw.decode(charset)
         except (LookupError, UnicodeDecodeError) as exc:
@@ -367,9 +369,7 @@ class GitLabClient:
     def _next_link(link_header: str | None) -> str | None:
         if not link_header:
             return None
-        for url, relation in re.findall(
-            r'<([^>]+)>\s*;\s*rel\s*=\s*"?([^";,\s]+)', link_header
-        ):
+        for url, relation in re.findall(r'<([^>]+)>\s*;\s*rel\s*=\s*"?([^";,\s]+)', link_header):
             if relation.casefold() == "next":
                 return url
         return None
@@ -405,9 +405,7 @@ class GitLabClient:
             seen.add(next_url)
             response = self.request_with_metadata("GET", next_url)
             if not isinstance(response.data, list):
-                raise GitLabResponseError(
-                    f"Expected a list from paginated endpoint {response.url}"
-                )
+                raise GitLabResponseError(f"Expected a list from paginated endpoint {response.url}")
             page = response.data
             yield page
             page_count += 1

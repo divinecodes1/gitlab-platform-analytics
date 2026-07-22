@@ -13,4 +13,3 @@ __all__ = [
     "write_csv",
     "write_json_report",
 ]
-

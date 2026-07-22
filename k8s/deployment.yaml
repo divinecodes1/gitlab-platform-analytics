@@ -46,7 +46,7 @@ spec:
           image: registry.gitlab.com/your-group/gitlab-platform-analytics:latest
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "src.main"]
-          args: ["run", "--source", "auto"]
+          args: ["run", "--source", "auto", "--export-elasticsearch"]
           envFrom:
             - configMapRef:
                 name: gitlab-analytics-config

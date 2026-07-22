@@ -9,12 +9,11 @@ used with exported/sample JSON while offline.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
-from datetime import date, datetime, time, timezone
-from typing import Any, Iterable, Mapping, TypeVar
+from datetime import UTC, date, datetime, time
+from typing import Any
 
-
-UTC = timezone.utc
 JsonMapping = Mapping[str, Any]
 
 
@@ -138,10 +137,7 @@ def _namespace_name(data: Mapping[str, Any]) -> str:
     namespace = data.get("namespace")
     if isinstance(namespace, Mapping):
         return str(
-            namespace.get("full_path")
-            or namespace.get("path")
-            or namespace.get("name")
-            or ""
+            namespace.get("full_path") or namespace.get("path") or namespace.get("name") or ""
         )
     if namespace:
         return str(namespace)
@@ -170,9 +166,7 @@ class SerializableModel:
         for field in fields(self):
             if field.name == "raw" and not include_raw:
                 continue
-            output[field.name] = _json_value(
-                getattr(self, field.name), include_raw=include_raw
-            )
+            output[field.name] = _json_value(getattr(self, field.name), include_raw=include_raw)
         return output
 
 
@@ -223,7 +217,7 @@ class Project(SerializableModel):
         return round(self.storage_size / (1024**2), 2)
 
     @classmethod
-    def from_gitlab(cls, data: Mapping[str, Any]) -> "Project":
+    def from_gitlab(cls, data: Mapping[str, Any]) -> Project:
         if not isinstance(data, Mapping):
             raise TypeError("Project data must be a mapping")
         statistics = data.get("statistics")
@@ -253,10 +247,16 @@ class Project(SerializableModel):
             created_at=parse_datetime(data.get("created_at")),
             last_activity_at=parse_datetime(data.get("last_activity_at")),
             last_commit_at=parse_datetime(
-                _first(data, "last_commit_at", "last_commit.committed_date", "commit.committed_date")
+                _first(
+                    data, "last_commit_at", "last_commit.committed_date", "commit.committed_date"
+                )
             ),
             last_pipeline_at=parse_datetime(
-                _first(data, "last_pipeline_at", default=last_pipeline.get("updated_at") or last_pipeline.get("created_at"))
+                _first(
+                    data,
+                    "last_pipeline_at",
+                    default=last_pipeline.get("updated_at") or last_pipeline.get("created_at"),
+                )
             ),
             repository_size=_int(
                 _first(
@@ -302,9 +302,7 @@ class Project(SerializableModel):
                 )
             ),
             issue_count=_int(data.get("issue_count")),
-            open_issue_count=_int(
-                _first(data, "open_issue_count", "open_issues_count")
-            ),
+            open_issue_count=_int(_first(data, "open_issue_count", "open_issues_count")),
             archived=_bool(data.get("archived")),
             empty_repo=_bool(data.get("empty_repo")),
             default_branch=str(data.get("default_branch") or ""),
@@ -340,7 +338,7 @@ class Pipeline(SerializableModel):
     @classmethod
     def from_gitlab(
         cls, data: Mapping[str, Any], *, project_id: int | str | None = None
-    ) -> "Pipeline":
+    ) -> Pipeline:
         if not isinstance(data, Mapping):
             raise TypeError("Pipeline data must be a mapping")
         return cls(
@@ -387,7 +385,7 @@ class Artifact(SerializableModel):
         *,
         project_id: int | str | None = None,
         job: Mapping[str, Any] | None = None,
-    ) -> "Artifact":
+    ) -> Artifact:
         if not isinstance(data, Mapping):
             raise TypeError("Artifact data must be a mapping")
         job_data = job if isinstance(job, Mapping) else data
@@ -408,15 +406,10 @@ class Artifact(SerializableModel):
         return cls(
             id=_identifier(data.get("artifact_id") or data.get("id") or job_id),
             project_id=_identifier(data.get("project_id", project_id)),
-            pipeline_id=_identifier(
-                _first(data, "pipeline_id", default=pipeline.get("id"))
-            ),
+            pipeline_id=_identifier(_first(data, "pipeline_id", default=pipeline.get("id"))),
             job_id=job_id,
             name=str(
-                data.get("artifact_name")
-                or data.get("name")
-                or job_data.get("name")
-                or filename
+                data.get("artifact_name") or data.get("name") or job_data.get("name") or filename
             ),
             filename=filename,
             file_type=str(data.get("file_type") or "archive"),
@@ -429,9 +422,7 @@ class Artifact(SerializableModel):
                     default=artifact_file.get("size"),
                 )
             ),
-            created_at=parse_datetime(
-                data.get("created_at") or job_data.get("created_at")
-            ),
+            created_at=parse_datetime(data.get("created_at") or job_data.get("created_at")),
             expire_at=parse_datetime(
                 data.get("expire_at")
                 or data.get("expires_at")
@@ -464,9 +455,7 @@ class Branch(SerializableModel):
     raw: dict[str, Any] | None = None
 
     @classmethod
-    def from_gitlab(
-        cls, data: Mapping[str, Any], *, project_id: int | str | None = None
-    ) -> "Branch":
+    def from_gitlab(cls, data: Mapping[str, Any], *, project_id: int | str | None = None) -> Branch:
         if not isinstance(data, Mapping):
             raise TypeError("Branch data must be a mapping")
         commit = data.get("commit")
@@ -499,9 +488,6 @@ class Branch(SerializableModel):
         )
 
     from_dict = from_gitlab
-
-
-ModelT = TypeVar("ModelT", Project, Pipeline, Artifact, Branch)
 
 
 def as_project(value: Project | Mapping[str, Any]) -> Project:

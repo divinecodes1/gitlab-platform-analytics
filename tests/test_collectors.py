@@ -52,9 +52,7 @@ class FakeGitLabClient:
         return self.jobs.get(project_id, [])
 
     def get_pipeline_jobs(self, project_id, pipeline_id, params=None):
-        self.calls.append(
-            ("pipeline_jobs", project_id, pipeline_id, dict(params or {}))
-        )
+        self.calls.append(("pipeline_jobs", project_id, pipeline_id, dict(params or {})))
         return self.pipeline_jobs.get((project_id, pipeline_id), [])
 
     def get_project_branches(self, project_id, params=None):
@@ -153,9 +151,7 @@ class NormalizerTests(unittest.TestCase):
         json.dumps(record)
 
     def test_pipeline_normalizer_includes_project_and_user_context(self):
-        record = normalize_pipeline(
-            PIPELINE, project_id=42, project_path="platform/app"
-        )
+        record = normalize_pipeline(PIPELINE, project_id=42, project_path="platform/app")
 
         self.assertEqual(record["pipeline_id"], 88)
         self.assertEqual(record["project_path"], "platform/app")
@@ -247,13 +243,9 @@ class CollectorTests(unittest.TestCase):
 
     def test_artifact_collector_optionally_keeps_jobs_without_artifacts(self):
         fake = FakeGitLabClient()
-        fake.jobs = {
-            42: [{**JOB, "id": 502, "artifacts": [], "artifacts_file": {}}]
-        }
+        fake.jobs = {42: [{**JOB, "id": 502, "artifacts": [], "artifacts_file": {}}]}
 
-        records = ArtifactCollector(fake).collect_artifacts(
-            42, include_jobs_without_artifacts=True
-        )
+        records = ArtifactCollector(fake).collect_artifacts(42, include_jobs_without_artifacts=True)
 
         self.assertEqual(records[0]["artifact_id"], None)
         self.assertEqual(records[0]["artifact_size_bytes"], 0)
@@ -267,9 +259,7 @@ class CollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             branch_path = Path(directory) / "branches.json"
             commit_path = Path(directory) / "commits.json"
-            collector = BranchCollector(
-                fake, branch_path, commits_output_path=commit_path
-            )
+            collector = BranchCollector(fake, branch_path, commits_output_path=commit_path)
 
             branches = collector.collect_branches(PROJECT, search="main")
             commits = collector.collect_commits(

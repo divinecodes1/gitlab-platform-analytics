@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from src.models import (
     Artifact,
@@ -16,7 +17,6 @@ from src.models import (
     parse_datetime,
     utc_now,
 )
-
 
 MEBIBYTE = 1024**2
 GIBIBYTE = 1024**3
@@ -44,6 +44,8 @@ class StorageAnalyzer:
         *,
         large_repo_threshold_mb: float | None = None,
         large_storage_threshold_mb: float | None = None,
+        large_artifact_threshold_mb: float = 100,
+        excessive_artifact_storage_mb: float = 500,
         artifact_stale_days: int | None = None,
     ) -> None:
         if large_repo_threshold_mb is not None:
@@ -54,24 +56,30 @@ class StorageAnalyzer:
             raise ValueError("large repository threshold cannot be negative")
         if large_storage_threshold_mb is not None and large_storage_threshold_mb < 0:
             raise ValueError("large storage threshold cannot be negative")
+        if large_artifact_threshold_mb < 0 or excessive_artifact_storage_mb < 0:
+            raise ValueError("artifact storage thresholds cannot be negative")
         if stale_artifact_days < 0:
             raise ValueError("stale_artifact_days cannot be negative")
-        self.large_repository_threshold_bytes = int(
-            large_repository_threshold_mb * MEBIBYTE
-        )
+        self.large_repository_threshold_bytes = int(large_repository_threshold_mb * MEBIBYTE)
         self.large_storage_threshold_bytes = int(
-            (large_storage_threshold_mb or large_repository_threshold_mb) * MEBIBYTE
+            (
+                large_storage_threshold_mb
+                if large_storage_threshold_mb is not None
+                else large_repository_threshold_mb
+            )
+            * MEBIBYTE
         )
         self.stale_artifact_days = int(stale_artifact_days)
+        self.large_artifact_threshold_bytes = int(large_artifact_threshold_mb * MEBIBYTE)
+        self.excessive_artifact_storage_bytes = int(excessive_artifact_storage_mb * MEBIBYTE)
 
     def assess_project(self, project: ProjectInput) -> dict[str, Any]:
         item = as_project(project)
         calculated = item.repository_size + item.artifacts_size
         total_storage = item.storage_size or calculated
-        is_large_repository = (
-            item.repository_size >= self.large_repository_threshold_bytes
-        )
+        is_large_repository = item.repository_size >= self.large_repository_threshold_bytes
         is_large_storage = total_storage >= self.large_storage_threshold_bytes
+        is_artifact_heavy = item.artifacts_size >= self.excessive_artifact_storage_bytes
         return {
             "project_id": item.id,
             "project_name": item.name,
@@ -83,30 +91,32 @@ class StorageAnalyzer:
             "storage_size_mb": bytes_to_mb(total_storage),
             "artifact_size_bytes": item.artifacts_size,
             "artifact_size_mb": bytes_to_mb(item.artifacts_size),
+            "artifact_count": 0,
+            "observed_artifact_size_bytes": 0,
+            "observed_artifact_size_mb": 0.0,
+            "stale_artifact_count": 0,
+            "storage_cleanup_potential_bytes": 0,
+            "storage_cleanup_potential_mb": 0.0,
             "is_large_repository": is_large_repository,
             "is_large_storage_consumer": is_large_storage,
+            "is_artifact_heavy": is_artifact_heavy,
             "recommendation": (
                 "Review repository history, LFS objects, and artifact retention"
-                if is_large_repository or is_large_storage
+                if is_large_repository or is_large_storage or is_artifact_heavy
                 else "No storage action required"
             ),
         }
 
-    def analyze_projects(
-        self, projects: Iterable[ProjectInput]
-    ) -> list[dict[str, Any]]:
+    def analyze_projects(self, projects: Iterable[ProjectInput]) -> list[dict[str, Any]]:
         return [self.assess_project(project) for project in projects]
 
-    def find_large_projects(
-        self, projects: Iterable[ProjectInput]
-    ) -> list[dict[str, Any]]:
+    def find_large_projects(self, projects: Iterable[ProjectInput]) -> list[dict[str, Any]]:
         findings = self.analyze_projects(projects)
         return sorted(
             (
                 finding
                 for finding in findings
-                if finding["is_large_repository"]
-                or finding["is_large_storage_consumer"]
+                if finding["is_large_repository"] or finding["is_large_storage_consumer"]
             ),
             key=lambda finding: (-finding["storage_size_bytes"], str(finding["project_id"])),
         )
@@ -125,6 +135,8 @@ class StorageAnalyzer:
         erased = item.erased_at is not None and item.erased_at <= reference
         old = age is not None and age >= self.stale_artifact_days
         stale = not erased and (expired or old)
+        large = not erased and item.size >= self.large_artifact_threshold_bytes
+        retention_issue = not erased and item.expire_at is None
         reasons: list[str] = []
         if expired:
             reasons.append("Artifact retention date has expired")
@@ -150,11 +162,20 @@ class StorageAnalyzer:
             "expired": expired,
             "erased": erased,
             "stale": stale,
+            "large": large,
+            "is_large_artifact": large,
+            "retention_policy_issue": retention_issue,
             "cleanup_potential_bytes": item.size if stale else 0,
             "storage_cleanup_potential_mb": bytes_to_mb(item.size if stale else 0),
             "reasons": reasons,
             "recommendation": (
-                "Delete after owner/policy review" if stale else "Retain"
+                "Delete after owner/policy review"
+                if stale
+                else "Configure an explicit artifact expiration policy"
+                if retention_issue
+                else "Review retention because this is a large artifact"
+                if large
+                else "Retain"
             ),
         }
 
@@ -174,7 +195,16 @@ class StorageAnalyzer:
         )
 
     get_stale_artifacts = find_stale_artifacts
-    analyze_artifacts = find_stale_artifacts
+
+    def analyze_artifacts(
+        self,
+        artifacts: Iterable[ArtifactInput],
+        *,
+        now: datetime | str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Assess every artifact; use ``find_stale_artifacts`` to filter."""
+
+        return [self.assess_artifact(artifact, now=now) for artifact in artifacts]
 
     def analyze(
         self,
@@ -186,12 +216,25 @@ class StorageAnalyzer:
         project_items = [as_project(project) for project in projects]
         artifact_items = [as_artifact(artifact) for artifact in artifacts]
         project_findings = self.analyze_projects(project_items)
-        stale_artifacts = self.find_stale_artifacts(artifact_items, now=now)
+        artifact_findings = self.analyze_artifacts(artifact_items, now=now)
+        stale_artifacts = sorted(
+            (finding for finding in artifact_findings if finding["stale"]),
+            key=lambda finding: (
+                -finding["cleanup_potential_bytes"],
+                -(finding["artifact_age_days"] or -1),
+            ),
+        )
+        large_artifacts = sorted(
+            (finding for finding in artifact_findings if finding["is_large_artifact"]),
+            key=lambda finding: -finding["size_bytes"],
+        )
+        retention_issues = [
+            finding for finding in artifact_findings if finding["retention_policy_issue"]
+        ]
         large_projects = [
             finding
             for finding in project_findings
-            if finding["is_large_repository"]
-            or finding["is_large_storage_consumer"]
+            if finding["is_large_repository"] or finding["is_large_storage_consumer"]
         ]
         large_projects.sort(key=lambda finding: -finding["storage_size_bytes"])
 
@@ -200,6 +243,40 @@ class StorageAnalyzer:
         artifact_size = reported_artifact_size or observed_artifact_size
         cleanup_potential = sum(
             int(finding["cleanup_potential_bytes"]) for finding in stale_artifacts
+        )
+
+        artifact_count_by_project: Counter[str] = Counter()
+        observed_size_by_project: Counter[str] = Counter()
+        stale_count_by_project: Counter[str] = Counter()
+        cleanup_by_project: Counter[str] = Counter()
+        for finding in artifact_findings:
+            key = _project_key(finding["project_id"])
+            artifact_count_by_project[key] += 1
+            observed_size_by_project[key] += finding["size_bytes"]
+            if finding["stale"]:
+                stale_count_by_project[key] += 1
+                cleanup_by_project[key] += finding["cleanup_potential_bytes"]
+        for finding in project_findings:
+            key = _project_key(finding["project_id"])
+            observed = observed_size_by_project[key]
+            finding["artifact_count"] = artifact_count_by_project[key]
+            finding["observed_artifact_size_bytes"] = observed
+            finding["observed_artifact_size_mb"] = bytes_to_mb(observed)
+            finding["stale_artifact_count"] = stale_count_by_project[key]
+            finding["storage_cleanup_potential_bytes"] = cleanup_by_project[key]
+            finding["storage_cleanup_potential_mb"] = bytes_to_mb(cleanup_by_project[key])
+            finding["is_artifact_heavy"] = bool(
+                max(finding["artifact_size_bytes"], observed)
+                >= self.excessive_artifact_storage_bytes
+            )
+        artifact_heavy_projects = sorted(
+            (finding for finding in project_findings if finding["is_artifact_heavy"]),
+            key=lambda finding: (
+                -max(
+                    finding["artifact_size_bytes"],
+                    finding["observed_artifact_size_bytes"],
+                )
+            ),
         )
 
         by_namespace: dict[str, dict[str, Any]] = defaultdict(
@@ -211,7 +288,7 @@ class StorageAnalyzer:
             }
         )
         project_namespace: dict[str, str] = {}
-        for project, finding in zip(project_items, project_findings):
+        for project, finding in zip(project_items, project_findings, strict=True):
             namespace = project.namespace or "(root)"
             project_namespace[_project_key(project.id)] = namespace
             aggregate = by_namespace[namespace]
@@ -222,9 +299,7 @@ class StorageAnalyzer:
 
         stale_by_namespace: dict[str, int] = defaultdict(int)
         for finding in stale_artifacts:
-            namespace = project_namespace.get(
-                _project_key(finding["project_id"]), "(unknown)"
-            )
+            namespace = project_namespace.get(_project_key(finding["project_id"]), "(unknown)")
             stale_by_namespace[namespace] += finding["cleanup_potential_bytes"]
 
         namespace_rows: list[dict[str, Any]] = []
@@ -252,6 +327,9 @@ class StorageAnalyzer:
             "project_count": len(project_items),
             "artifact_count": len(artifact_items),
             "large_repository_count": len(large_projects),
+            "large_artifact_count": len(large_artifacts),
+            "artifact_heavy_project_count": len(artifact_heavy_projects),
+            "artifact_retention_issue_count": len(retention_issues),
             "stale_artifact_count": len(stale_artifacts),
             "total_repository_size_bytes": total_repository,
             "total_repository_size_mb": bytes_to_mb(total_repository),
@@ -264,7 +342,11 @@ class StorageAnalyzer:
             "storage_cleanup_potential_bytes": cleanup_potential,
             "storage_cleanup_potential_mb": bytes_to_mb(cleanup_potential),
             "large_projects": large_projects,
+            "large_artifacts": large_artifacts,
+            "artifact_heavy_projects": artifact_heavy_projects,
+            "artifact_retention_issues": retention_issues,
             "stale_artifacts": stale_artifacts,
+            "artifact_assessments": artifact_findings,
             "projects": project_findings,
             "storage_by_namespace": namespace_rows,
         }

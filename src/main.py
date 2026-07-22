@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +15,7 @@ from src.collectors.artifact_collector import ArtifactCollector
 from src.collectors.branch_collector import BranchCollector
 from src.collectors.gitlab_collector import GitLabCollector
 from src.collectors.pipeline_collector import PipelineCollector
-from src.config import Settings
+from src.config import Settings, load_env_file
 from src.genai.recommendation_summarizer import RecommendationSummarizer
 from src.gitlab_client import GitLabClient
 from src.models import Artifact, Branch, Pipeline, Project, parse_datetime
@@ -100,9 +99,9 @@ def collect_live(settings: Settings) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def _models(dataset: Mapping[str, Sequence[Mapping[str, Any]]]) -> tuple[
-    list[Project], list[Pipeline], list[Artifact], list[Branch]
-]:
+def _models(
+    dataset: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> tuple[list[Project], list[Pipeline], list[Artifact], list[Branch]]:
     projects = [Project.from_gitlab(item) for item in dataset.get("projects", [])]
     pipelines = [Pipeline.from_gitlab(item) for item in dataset.get("pipelines", [])]
     artifacts = [Artifact.from_gitlab(item) for item in dataset.get("artifacts", [])]
@@ -121,16 +120,12 @@ def _project_usage_rows(
     storage = analysis.get("storage", {})
     storage_projects = storage.get("projects", []) if isinstance(storage, Mapping) else []
     storage_by_id = {
-        str(item.get("project_id")): item
-        for item in storage_projects
-        if isinstance(item, Mapping)
+        str(item.get("project_id")): item for item in storage_projects if isinstance(item, Mapping)
     }
     cicd = analysis.get("cicd", {})
     cicd_projects = cicd.get("projects", []) if isinstance(cicd, Mapping) else []
     cicd_by_id = {
-        str(item.get("project_id")): item
-        for item in cicd_projects
-        if isinstance(item, Mapping)
+        str(item.get("project_id")): item for item in cicd_projects if isinstance(item, Mapping)
     }
     cleanup_by_id = {
         str(item.get("project_id")): item
@@ -151,9 +146,7 @@ def _project_usage_rows(
                 "repository_size_mb": storage_row.get(
                     "repository_size_mb", project.repository_size_mb
                 ),
-                "storage_size_mb": storage_row.get(
-                    "storage_size_mb", project.storage_size_mb
-                ),
+                "storage_size_mb": storage_row.get("storage_size_mb", project.storage_size_mb),
                 "artifact_size_mb": storage_row.get("artifact_size_mb", 0),
                 "pipeline_success_rate": cicd_row.get("pipeline_success_rate", 0),
                 "inactive": bool(inactivity_row),
@@ -343,9 +336,7 @@ def run_pipeline(
         large_repository_threshold_mb=settings.large_repository_mb,
         stale_artifact_days=settings.stale_artifact_days,
     )
-    analysis = analyzer.analyze(
-        projects, pipelines, artifacts, branches, now=reference
-    )
+    analysis = analyzer.analyze(projects, pipelines, artifacts, branches, now=reference)
     analysis = _canonicalize_analysis(
         analysis,
         projects,
@@ -376,6 +367,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--log-level", default=None)
     parser.add_argument("--json-logs", action="store_true")
+    parser.add_argument(
+        "--env-file", default=".env", help="dotenv file (existing environment wins)"
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     run = subparsers.add_parser("run", help="collect, analyze, and write reports")
@@ -403,6 +397,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        load_env_file(args.env_file)
         settings = Settings.from_env()
         configure_logging(args.log_level or settings.log_level, json_output=args.json_logs)
         if args.command == "collect":
@@ -434,4 +429,3 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

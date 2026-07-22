@@ -24,7 +24,10 @@ def _pipeline_fields(job: Mapping[str, Any]) -> tuple[Any, Any, Any, Any]:
         pipeline.get("id", job.get("pipeline_id")),
         pipeline.get("status"),
         pipeline.get("ref", job.get("ref")),
-        pipeline.get("sha", job.get("commit", {}).get("id") if isinstance(job.get("commit"), Mapping) else None),
+        pipeline.get(
+            "sha",
+            job.get("commit", {}).get("id") if isinstance(job.get("commit"), Mapping) else None,
+        ),
     )
 
 
@@ -32,7 +35,11 @@ def _raw_artifacts(job: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """Merge artifact representations without duplicating the archive."""
 
     value = job.get("artifacts")
-    artifacts = [item for item in value if isinstance(item, Mapping)] if isinstance(value, Sequence) and not isinstance(value, (str, bytes)) else []
+    artifacts = (
+        [item for item in value if isinstance(item, Mapping)]
+        if isinstance(value, Sequence) and not isinstance(value, (str, bytes))
+        else []
+    )
     artifact_file = job.get("artifacts_file")
     if isinstance(artifact_file, Mapping) and artifact_file:
         filename = artifact_file.get("filename")
@@ -138,9 +145,7 @@ def normalize_artifact(
     if not isinstance(artifact, Mapping):
         raise TypeError("artifact must be a mapping")
     job_context = job if job is not None else artifact
-    normalized_job = normalize_job(
-        job_context, project_id=project_id, project_path=project_path
-    )
+    normalized_job = normalize_job(job_context, project_id=project_id, project_path=project_path)
     file_type = artifact.get("file_type") or "archive"
     filename = artifact.get("filename")
     job_id = normalized_job["job_id"]
@@ -169,9 +174,7 @@ def normalize_artifact(
         "finished_at": normalized_job["finished_at"],
         "expires_at": normalized_job["artifacts_expire_at"],
         "erased_at": normalized_job["erased_at"],
-        "download_url": f"{str(job_url).rstrip('/')}/artifacts/download"
-        if job_url
-        else None,
+        "download_url": f"{str(job_url).rstrip('/')}/artifacts/download" if job_url else None,
         "job_web_url": job_url,
     }
 
@@ -188,14 +191,10 @@ class ArtifactCollector:
     ) -> None:
         self.client = client
         self.output_path = Path(output_path) if output_path is not None else None
-        self.jobs_output_path = (
-            Path(jobs_output_path) if jobs_output_path is not None else None
-        )
+        self.jobs_output_path = Path(jobs_output_path) if jobs_output_path is not None else None
 
     @staticmethod
-    def _destination(
-        explicit: str | Path | None, default: Path | None
-    ) -> Path | None:
+    def _destination(explicit: str | Path | None, default: Path | None) -> Path | None:
         return Path(explicit) if explicit is not None else default
 
     def _raw_jobs(
@@ -224,11 +223,7 @@ class ArtifactCollector:
         for project in project_references(projects):
             project_id, project_path = project_context(project)
             for job in self._raw_jobs(project_id, pipeline_id, query):
-                records.append(
-                    normalize_job(
-                        job, project_id=project_id, project_path=project_path
-                    )
-                )
+                records.append(normalize_job(job, project_id=project_id, project_path=project_path))
         destination = self._destination(save_to, self.jobs_output_path)
         if destination is not None:
             save_json(records, destination)
@@ -309,9 +304,7 @@ class ArtifactCollector:
         project_id: str | int | None = None,
         project_path: str | None = None,
     ) -> list[JsonRecord]:
-        return normalize_artifacts(
-            job, project_id=project_id, project_path=project_path
-        )
+        return normalize_artifacts(job, project_id=project_id, project_path=project_path)
 
     @staticmethod
     def normalize_artifact(

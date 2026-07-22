@@ -3,9 +3,39 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
+
+_ENVIRONMENT_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def load_env_file(path: str | Path = ".env") -> None:
+    """Load a small dotenv file without overriding the process environment.
+
+    This intentionally supports only ``KEY=value`` records and quoted scalar
+    values. Shell expansion and command substitution are never evaluated.
+    """
+    source = Path(path)
+    if not source.exists():
+        return
+    for line_number, raw_line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            raise ValueError(f"{source}:{line_number}: expected KEY=value")
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not _ENVIRONMENT_NAME.fullmatch(key):
+            raise ValueError(f"{source}:{line_number}: invalid environment variable name")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
 
 
 def _integer(name: str, default: int, minimum: int = 0) -> int:
@@ -31,6 +61,22 @@ def _boolean(name: str, default: bool = False) -> bool:
     if normalized in {"0", "false", "no", "off"}:
         return False
     raise ValueError(f"{name} must be true or false, got {raw!r}")
+
+
+def _secret(name: str) -> str | None:
+    """Read a secret from NAME, then NAME_FILE, without logging its value."""
+    direct = os.getenv(name, "").strip()
+    if direct:
+        return direct
+    file_name = os.getenv(f"{name}_FILE", "").strip()
+    if not file_name:
+        return None
+    path = Path(file_name)
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ValueError(f"Could not read {name}_FILE at {path}") from exc
+    return value or None
 
 
 def _safe_http_url(name: str, value: str) -> str:
@@ -68,10 +114,8 @@ class Settings:
     enable_external_llm: bool
 
     @classmethod
-    def from_env(cls) -> "Settings":
-        gitlab_url = _safe_http_url(
-            "GITLAB_URL", os.getenv("GITLAB_URL", "https://gitlab.com")
-        )
+    def from_env(cls) -> Settings:
+        gitlab_url = _safe_http_url("GITLAB_URL", os.getenv("GITLAB_URL", "https://gitlab.com"))
         output_dir = Path(os.getenv("OUTPUT_DIR", "reports")).resolve()
         sample_dir = Path(os.getenv("SAMPLE_DATA_DIR", "data/sample")).resolve()
         raw_dir = Path(os.getenv("RAW_DATA_DIR", "data/raw")).resolve()
@@ -81,7 +125,7 @@ class Settings:
 
         return cls(
             gitlab_url=gitlab_url,
-            gitlab_token=os.getenv("GITLAB_TOKEN") or None,
+            gitlab_token=_secret("GITLAB_TOKEN"),
             gitlab_group_id=os.getenv("GITLAB_GROUP_ID") or None,
             output_dir=output_dir,
             sample_dir=sample_dir,
@@ -102,11 +146,9 @@ class Settings:
             elasticsearch_index_prefix=os.getenv(
                 "ELASTICSEARCH_INDEX_PREFIX", "gitlab-platform-analytics"
             ),
-            ollama_url=(
-                _safe_http_url("OLLAMA_URL", ollama_raw) if ollama_raw else None
-            ),
+            ollama_url=(_safe_http_url("OLLAMA_URL", ollama_raw) if ollama_raw else None),
             ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2"),
-            openai_api_key=os.getenv("OPENAI_API_KEY") or None,
+            openai_api_key=_secret("OPENAI_API_KEY"),
             openai_base_url=_safe_http_url(
                 "OPENAI_BASE_URL",
                 os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),

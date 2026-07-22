@@ -5,16 +5,30 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-
 METRICS: dict[str, tuple[str, str]] = {
     "total_projects": ("gitlab_analytics_projects_total", "GitLab projects analyzed"),
     "inactive_projects": ("gitlab_analytics_inactive_projects", "Inactive project candidates"),
-    "duplicate_candidates": ("gitlab_analytics_duplicate_candidates", "Possible duplicate repository candidates"),
-    "large_repositories": ("gitlab_analytics_large_repositories", "Repositories above the configured size threshold"),
+    "duplicate_candidates": (
+        "gitlab_analytics_duplicate_candidates",
+        "Possible duplicate repository candidates",
+    ),
+    "large_repositories": (
+        "gitlab_analytics_large_repositories",
+        "Repositories above the configured size threshold",
+    ),
     "stale_artifacts": ("gitlab_analytics_stale_artifacts", "Stale artifact candidates"),
-    "projects_without_ci": ("gitlab_analytics_projects_without_ci", "Projects without detected CI/CD pipelines"),
-    "pipeline_success_rate": ("gitlab_analytics_pipeline_success_ratio", "Successful pipelines divided by terminal pipelines"),
-    "storage_cleanup_potential_mb": ("gitlab_analytics_cleanup_potential_bytes", "Estimated bytes reclaimable after approval"),
+    "projects_without_ci": (
+        "gitlab_analytics_projects_without_ci",
+        "Projects without detected CI/CD pipelines",
+    ),
+    "pipeline_success_rate": (
+        "gitlab_analytics_pipeline_success_ratio",
+        "Successful pipelines divided by terminal pipelines",
+    ),
+    "storage_cleanup_potential_mb": (
+        "gitlab_analytics_cleanup_potential_bytes",
+        "Estimated bytes reclaimable after approval",
+    ),
     "cleanup_candidates": ("gitlab_analytics_cleanup_candidates", "All cleanup review candidates"),
 }
 
@@ -47,4 +61,3 @@ def render_prometheus_metrics(kpis: Mapping[str, Any]) -> str:
         )
     lines.append("")
     return "\n".join(lines)
-

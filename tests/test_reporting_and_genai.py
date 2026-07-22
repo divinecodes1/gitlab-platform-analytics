@@ -35,7 +35,10 @@ def test_prometheus_metrics_converts_percent_and_megabytes() -> None:
 
     assert "gitlab_analytics_pipeline_success_ratio" in output
     assert 'source="gitlab-platform-analytics"} 0.8' in output
-    assert 'gitlab_analytics_cleanup_potential_bytes{source="gitlab-platform-analytics"} 2.09715e+06' in output
+    assert (
+        'gitlab_analytics_cleanup_potential_bytes{source="gitlab-platform-analytics"} 2.09715e+06'
+        in output
+    )
 
 
 def test_tableau_exports_have_stable_headers(tmp_path) -> None:
@@ -50,7 +53,16 @@ def test_tableau_exports_have_stable_headers(tmp_path) -> None:
                     "statistics": {"repository_size": 1024},
                 }
             ],
-            "pipelines": [{"id": 12, "project_id": 7, "status": "success"}],
+            "pipeline_trends": [
+                {
+                    "date": "2026-07-22",
+                    "pipeline_count": 2,
+                    "success_count": 1,
+                    "failed_count": 1,
+                    "success_rate": 50,
+                    "failure_rate": 50,
+                }
+            ],
             "cleanup_candidates": [
                 {
                     "candidate_type": "inactive_project",
@@ -68,4 +80,3 @@ def test_tableau_exports_have_stable_headers(tmp_path) -> None:
     assert rows[0]["project_id"] == "7"
     assert rows[0]["project_name"] == "demo-service"
     assert "cleanup_score" in rows[0]
-

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 from src.models import (
     Branch,
@@ -19,7 +20,6 @@ from src.models import (
     parse_datetime,
     utc_now,
 )
-
 
 ProjectInput = Project | Mapping[str, Any]
 PipelineInput = Pipeline | Mapping[str, Any]
@@ -37,9 +37,7 @@ def _risk_for_age(age_days: int | None) -> str:
         return "High"
     if age_days >= 180:
         return "Medium"
-    if age_days >= 90:
-        return "Low"
-    return "None"
+    return "Low"
 
 
 class InactiveProjectDetector:
@@ -87,15 +85,19 @@ class InactiveProjectDetector:
             branch = as_branch(value)
             branches_by_project[_project_key(branch.project_id)].append(branch)
 
-        return [
-            self.assess_project(
-                as_project(value),
-                pipelines=pipelines_by_project.get(_project_key(as_project(value).id), ()),
-                branches=branches_by_project.get(_project_key(as_project(value).id), ()),
-                now=reference,
+        findings: list[dict[str, Any]] = []
+        for value in projects:
+            project = as_project(value)
+            key = _project_key(project.id)
+            findings.append(
+                self.assess_project(
+                    project,
+                    pipelines=pipelines_by_project.get(key, ()),
+                    branches=branches_by_project.get(key, ()),
+                    now=reference,
+                )
             )
-            for value in projects
-        ]
+        return findings
 
     def assess_project(
         self,
@@ -117,9 +119,7 @@ class InactiveProjectDetector:
         latest_commit = latest_datetime(
             [item.last_commit_at, *(branch.committed_at for branch in branch_items)]
         )
-        latest_activity = latest_datetime(
-            [item.last_activity_at, latest_pipeline, latest_commit]
-        )
+        latest_activity = latest_datetime([item.last_activity_at, latest_pipeline, latest_commit])
         activity_basis = "recorded_activity"
         if latest_activity is None and item.created_at is not None:
             latest_activity = item.created_at
@@ -127,12 +127,8 @@ class InactiveProjectDetector:
 
         age = days_since(latest_activity, now=reference)
         stale_by_age = age is not None and age >= self.inactivity_days
-        no_open_work = (
-            item.open_merge_request_count <= 0 and item.open_issue_count <= 0
-        )
-        inactive = stale_by_age and (
-            no_open_work if self.require_no_open_work else True
-        )
+        no_open_work = item.open_merge_request_count <= 0 and item.open_issue_count <= 0
+        inactive = stale_by_age and (no_open_work if self.require_no_open_work else True)
 
         reasons: list[str] = []
         warnings: list[str] = []
@@ -202,9 +198,7 @@ class InactiveProjectDetector:
         branches: Iterable[BranchInput] = (),
         now: datetime | str | None = None,
     ) -> list[dict[str, Any]]:
-        findings = self.assess(
-            projects, pipelines=pipelines, branches=branches, now=now
-        )
+        findings = self.assess(projects, pipelines=pipelines, branches=branches, now=now)
         return [finding for finding in findings if finding["inactive"]]
 
     detect_inactive_projects = detect

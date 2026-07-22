@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from src.analytics.cicd_usage_analyzer import CICDUsageAnalyzer
 from src.analytics.duplicate_repo_detector import DuplicateRepositoryDetector
@@ -23,7 +24,6 @@ from src.models import (
     parse_datetime,
     utc_now,
 )
-
 
 ProjectInput = Project | Mapping[str, Any]
 PipelineInput = Pipeline | Mapping[str, Any]
@@ -70,22 +70,16 @@ def cleanup_score_breakdown(
             days_inactive = finding.get("days_inactive")  # type: ignore[assignment]
         if inactive is None:
             inactive = bool(finding.get("inactive", False))
-        duplicate = duplicate or bool(
-            finding.get("duplicate") or finding.get("is_duplicate")
-        )
+        duplicate = duplicate or bool(finding.get("duplicate") or finding.get("is_duplicate"))
         large_repository = large_repository or bool(
             finding.get("large_repository")
             or finding.get("is_large_repository")
             or finding.get("is_large_storage_consumer")
         )
         stale_artifact_bytes = stale_artifact_bytes or int(
-            finding.get("stale_artifact_bytes")
-            or finding.get("cleanup_potential_bytes")
-            or 0
+            finding.get("stale_artifact_bytes") or finding.get("cleanup_potential_bytes") or 0
         )
-        without_ci = without_ci or bool(
-            finding.get("without_ci") or finding.get("has_ci") is False
-        )
+        without_ci = without_ci or bool(finding.get("without_ci") or finding.get("has_ci") is False)
         archived = archived or bool(finding.get("archived"))
 
     inactivity_points = 0
@@ -113,9 +107,7 @@ def cleanup_score_breakdown(
     }
 
 
-def calculate_cleanup_score(
-    finding: Mapping[str, Any] | None = None, **signals: Any
-) -> int:
+def calculate_cleanup_score(finding: Mapping[str, Any] | None = None, **signals: Any) -> int:
     return min(100, sum(cleanup_score_breakdown(finding, **signals).values()))
 
 
@@ -131,11 +123,15 @@ class PlatformUsageAnalyzer:
         stale_artifact_days: int = 90,
         ci_activity_window_days: int = 30,
         stale_pipeline_days: int = 90,
+        duplicate_threshold: float | None = None,
+        large_repository_mb: float | None = None,
     ) -> None:
+        if duplicate_threshold is not None:
+            duplicate_similarity_threshold = duplicate_threshold
+        if large_repository_mb is not None:
+            large_repository_threshold_mb = large_repository_mb
         self.inactive_detector = InactiveProjectDetector(inactivity_days)
-        self.duplicate_detector = DuplicateRepositoryDetector(
-            duplicate_similarity_threshold
-        )
+        self.duplicate_detector = DuplicateRepositoryDetector(duplicate_similarity_threshold)
         self.storage_analyzer = StorageAnalyzer(
             large_repository_threshold_mb=large_repository_threshold_mb,
             stale_artifact_days=stale_artifact_days,
@@ -170,12 +166,8 @@ class PlatformUsageAnalyzer:
         inactive_projects = [finding for finding in inactivity if finding["inactive"]]
         duplicates = self.duplicate_detector.detect(project_items)
         duplicate_groups = self.duplicate_detector.group_duplicates(matches=duplicates)
-        storage = self.storage_analyzer.analyze(
-            project_items, artifact_items, now=reference
-        )
-        cicd = self.cicd_analyzer.analyze(
-            project_items, pipeline_items, now=reference
-        )
+        storage = self.storage_analyzer.analyze(project_items, artifact_items, now=reference)
+        cicd = self.cicd_analyzer.analyze(project_items, pipeline_items, now=reference)
 
         inactivity_by_project = {
             _key(finding["project_id"], finding["path_with_namespace"]): finding
@@ -231,28 +223,22 @@ class PlatformUsageAnalyzer:
             reasons: list[str] = []
             recommendations: list[str] = []
             if inactive_finding["inactive"]:
-                reasons.append(
-                    f"Inactive for {inactive_finding['days_inactive']} days"
-                )
+                reasons.append(f"Inactive for {inactive_finding['days_inactive']} days")
                 recommendations.append(inactive_finding["recommendation"])
             if is_duplicate:
-                reasons.append(
-                    f"Appears in {duplicate_pair_count[project_key]} duplicate pair(s)"
-                )
+                reasons.append(f"Appears in {duplicate_pair_count[project_key]} duplicate pair(s)")
                 recommendations.append("Review for consolidation with similar repositories")
             if is_large:
-                reasons.append(
-                    f"Consumes {storage_finding['storage_size_mb']} MB of storage"
-                )
+                reasons.append(f"Consumes {storage_finding['storage_size_mb']} MB of storage")
                 recommendations.append(storage_finding["recommendation"])
             if stale_bytes:
-                reasons.append(
-                    f"Has {stale_count_by_project[project_key]} stale artifact(s)"
-                )
+                reasons.append(f"Has {stale_count_by_project[project_key]} stale artifact(s)")
                 recommendations.append("Delete stale artifacts after policy/owner review")
             if not ci_finding["has_ci"]:
                 reasons.append("No CI/CD pipeline usage detected")
-                recommendations.append("Add CI/CD or confirm the repository is no longer maintained")
+                recommendations.append(
+                    "Add CI/CD or confirm the repository is no longer maintained"
+                )
             if project.archived:
                 reasons.append("Project is already archived")
                 recommendations.append("Apply the archived-project retention policy")
@@ -279,9 +265,7 @@ class PlatformUsageAnalyzer:
                     "reasons": reasons,
                     "reason": "; ".join(reasons),
                     "recommendations": list(dict.fromkeys(recommendations)),
-                    "recommendation": "; ".join(
-                        dict.fromkeys(recommendations)
-                    ),
+                    "recommendation": "; ".join(dict.fromkeys(recommendations)),
                 }
             )
         cleanup_candidates.sort(
@@ -292,9 +276,7 @@ class PlatformUsageAnalyzer:
             )
         )
 
-        activity_trend = self._activity_trend(
-            project_items, pipeline_items, branch_items
-        )
+        activity_trend = self._activity_trend(project_items, pipeline_items, branch_items)
         growth = self._project_growth(project_items)
         developer_activity = self._developer_activity(branch_items)
         most_active = sorted(
@@ -314,6 +296,25 @@ class PlatformUsageAnalyzer:
             ),
         )[:10]
 
+        inactive_age_buckets = {
+            "90_to_179_days": sum(
+                90 <= finding["days_inactive"] < 180
+                for finding in inactive_projects
+                if finding["days_inactive"] is not None
+            ),
+            "180_to_364_days": sum(
+                180 <= finding["days_inactive"] < 365
+                for finding in inactive_projects
+                if finding["days_inactive"] is not None
+            ),
+            "365_plus_days": sum(
+                finding["days_inactive"] >= 365
+                for finding in inactive_projects
+                if finding["days_inactive"] is not None
+            ),
+            "unknown": sum(finding["days_inactive"] is None for finding in inactive_projects),
+        }
+
         kpis = {
             # Canonical short names are consumed by Prometheus/reporting; the
             # longer aliases make dashboard intent explicit.
@@ -324,6 +325,9 @@ class PlatformUsageAnalyzer:
             "duplicate_repository_candidates": len(duplicate_keys),
             "duplicate_repository_pairs": len(duplicates),
             "large_repositories": storage["large_repository_count"],
+            "large_artifacts": storage["large_artifact_count"],
+            "artifact_heavy_projects": storage["artifact_heavy_project_count"],
+            "artifact_retention_issues": storage["artifact_retention_issue_count"],
             "stale_artifacts": storage["stale_artifact_count"],
             "projects_without_ci": cicd["projects_without_ci_count"],
             "ci_cd_adoption_rate": cicd["ci_cd_adoption_rate"],
@@ -332,9 +336,7 @@ class PlatformUsageAnalyzer:
             "total_repository_size_mb": storage["total_repository_size_mb"],
             "total_storage_size_mb": storage["total_storage_size_mb"],
             "artifact_storage_mb": storage["total_artifact_size_mb"],
-            "storage_cleanup_potential_mb": storage[
-                "storage_cleanup_potential_mb"
-            ],
+            "storage_cleanup_potential_mb": storage["storage_cleanup_potential_mb"],
             "cleanup_opportunity_count": len(cleanup_candidates),
             "cleanup_candidates": len(cleanup_candidates),
         }
@@ -348,11 +350,15 @@ class PlatformUsageAnalyzer:
             "branches": [branch.to_dict() for branch in branch_items],
             "cleanup_candidates": cleanup_candidates,
             "inactive_projects": inactive_projects,
+            "inactive_project_age_buckets": inactive_age_buckets,
             "duplicate_repositories": duplicates,
             "duplicate_candidates": duplicates,
             "duplicate_groups": duplicate_groups,
             "large_projects": storage["large_projects"],
             "large_repositories": storage["large_projects"],
+            "large_artifacts": storage["large_artifacts"],
+            "artifact_heavy_projects": storage["artifact_heavy_projects"],
+            "artifact_retention_issues": storage["artifact_retention_issues"],
             "stale_artifacts": storage["stale_artifacts"],
             "storage": storage,
             "cicd": cicd,

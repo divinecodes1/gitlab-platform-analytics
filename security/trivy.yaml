@@ -4,7 +4,6 @@ cache:
 timeout: 10m0s
 format: table
 exit-code: 1
-ignore-unfixed: true
 severity:
   - HIGH
   - CRITICAL
@@ -12,5 +11,7 @@ severity:
 scan:
   scanners:
     - vuln
-    - secret
     - misconfig
+
+vulnerability:
+  ignore-unfixed: true

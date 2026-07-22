@@ -2,10 +2,12 @@ name: gitlab-platform-analytics
 
 x-analytics-environment: &analytics-environment
   GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
-  GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+  GITLAB_TOKEN_FILE: /run/secrets/gitlab_token
   GITLAB_GROUP_ID: ${GITLAB_GROUP_ID:-}
   REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-30}
   SAMPLE_DATA_DIR: /app/data/sample
+  RAW_DATA_DIR: /app/data/raw
+  PROCESSED_DATA_DIR: /app/data/processed
   OUTPUT_DIR: /app/reports
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   INACTIVITY_DAYS: ${INACTIVITY_DAYS:-90}
@@ -18,7 +20,7 @@ x-analytics-environment: &analytics-environment
   ENABLE_EXTERNAL_LLM: ${ENABLE_EXTERNAL_LLM:-false}
   OLLAMA_URL: ${OLLAMA_URL:-}
   OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
-  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
   OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
   OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
   DATABASE_URL: ${DATABASE_URL:-}
@@ -35,15 +37,19 @@ services:
       context: .
       dockerfile: Dockerfile
     image: gitlab-platform-analytics:local
+    user: "${ANALYTICS_UID:-1000}:${ANALYTICS_GID:-1000}"
     entrypoint: ["/bin/sh", "-ec"]
     command: |
-      python -m src.main run --source auto
+      python -m src.main run --source auto --export-elasticsearch
       exec python -m src.main serve --host 0.0.0.0 --port 8080
     init: true
     restart: unless-stopped
     read_only: true
     <<: *runtime-security
     environment: *analytics-environment
+    secrets:
+      - gitlab_token
+      - openai_api_key
     ports:
       - "127.0.0.1:${ANALYTICS_PORT:-8080}:8080"
     volumes:
@@ -69,9 +75,11 @@ services:
       - analytics
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_STACK_VERSION:-8.17.3}
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_STACK_VERSION:-9.4.2}
     restart: unless-stopped
     <<: *runtime-security
+    cap_add:
+      - IPC_LOCK
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
@@ -95,7 +103,7 @@ services:
       - analytics
 
   kibana:
-    image: docker.elastic.co/kibana/kibana:${ELASTIC_STACK_VERSION:-8.17.3}
+    image: docker.elastic.co/kibana/kibana:${ELASTIC_STACK_VERSION:-9.4.2}
     restart: unless-stopped
     <<: *runtime-security
     environment:
@@ -117,7 +125,7 @@ services:
       - analytics
 
   prometheus:
-    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.2.1}
+    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.11.3}
     restart: unless-stopped
     <<: *runtime-security
     command:
@@ -138,7 +146,7 @@ services:
       - analytics
 
   grafana:
-    image: grafana/grafana:${GRAFANA_VERSION:-11.5.2}
+    image: grafana/grafana:${GRAFANA_VERSION:-13.1.0}
     restart: unless-stopped
     <<: *runtime-security
     environment:
@@ -160,10 +168,16 @@ services:
       - analytics
 
   postgres:
-    image: postgres:${POSTGRES_VERSION:-17.4-bookworm}
+    image: postgres:${POSTGRES_VERSION:-17.10-bookworm}
     profiles: ["postgres"]
     restart: unless-stopped
     <<: *runtime-security
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gitlab_analytics}
       POSTGRES_DB: ${POSTGRES_DB:-gitlab_analytics}
@@ -184,6 +198,10 @@ services:
       - analytics
 
 secrets:
+  gitlab_token:
+    environment: GITLAB_TOKEN
+  openai_api_key:
+    environment: OPENAI_API_KEY
   grafana_admin_password:
     environment: GRAFANA_ADMIN_PASSWORD
   postgres_password:

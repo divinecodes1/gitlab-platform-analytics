@@ -32,9 +32,7 @@ def test_cicd_metrics_cover_adoption_rates_and_daily_trends() -> None:
         },
     ]
 
-    result = CICDUsageAnalyzer().analyze(
-        projects, pipelines, now="2026-01-01T00:00:00Z"
-    )
+    result = CICDUsageAnalyzer().analyze(projects, pipelines, now="2026-01-01T00:00:00Z")
     assert result["projects_with_ci_count"] == 1
     assert result["projects_without_ci_count"] == 1
     assert result["ci_cd_adoption_rate"] == 50
@@ -59,4 +57,3 @@ def test_old_pipeline_marks_ci_usage_stale() -> None:
         now="2026-01-01T00:00:00Z",
     )
     assert result["stale_ci_project_count"] == 1
-

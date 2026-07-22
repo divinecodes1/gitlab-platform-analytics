@@ -1,0 +1,12 @@
+[
+  {"artifact_id": "101-5001-package", "project_id": 101, "pipeline_id": 5001, "job_id": 7001, "name": "package", "filename": "payment-service.tar.gz", "size": 18874368, "created_at": "2026-07-18T14:10:00Z", "expire_at": "2026-08-17T14:10:00Z", "job_status": "success"},
+  {"artifact_id": "102-5101-test", "project_id": 102, "pipeline_id": 5101, "job_id": 7101, "name": "test-report", "filename": "junit.xml", "size": 2097152, "created_at": "2026-07-20T10:05:00Z", "expire_at": "2026-08-19T10:05:00Z", "job_status": "success"},
+  {"artifact_id": "103-5201-package", "project_id": 103, "pipeline_id": 5201, "job_id": 7201, "name": "package", "filename": "auth-service-old.tar.gz", "size": 41943040, "created_at": "2025-08-28T12:00:00Z", "expire_at": "2025-09-27T12:00:00Z", "job_status": "success"},
+  {"artifact_id": "104-5301-package", "project_id": 104, "pipeline_id": 5301, "job_id": 7301, "name": "package", "filename": "auth-service-backup.tar.gz", "size": 52428800, "created_at": "2024-10-30T09:00:00Z", "expire_at": null, "job_status": "success"},
+  {"artifact_id": "105-5401-build", "project_id": 105, "pipeline_id": 5401, "job_id": 7401, "name": "legacy-build", "filename": "billing-distribution.zip", "size": 419430400, "created_at": "2023-12-11T10:30:00Z", "expire_at": null, "job_status": "failed"},
+  {"artifact_id": "105-5399-logs", "project_id": 105, "pipeline_id": 5399, "job_id": 7399, "name": "logs", "filename": "integration-logs.zip", "size": 157286400, "created_at": "2023-10-01T10:30:00Z", "expire_at": "2023-10-31T10:30:00Z", "job_status": "failed"},
+  {"artifact_id": "107-5501-manifest", "project_id": 107, "pipeline_id": 5501, "job_id": 7501, "name": "manifest", "filename": "firmware-manifest.json", "size": 1048576, "created_at": "2026-07-19T06:10:00Z", "expire_at": "2026-08-18T06:10:00Z", "job_status": "success"},
+  {"artifact_id": "109-5601-package", "project_id": 109, "pipeline_id": 5601, "job_id": 7601, "name": "package", "filename": "release-tools.whl", "size": 8388608, "created_at": "2026-07-21T08:20:00Z", "expire_at": "2026-08-20T08:20:00Z", "job_status": "success"},
+  {"artifact_id": "110-5701-test", "project_id": 110, "pipeline_id": 5701, "job_id": 7701, "name": "browser-test", "filename": "playwright-report.zip", "size": 62914560, "created_at": "2026-07-21T13:35:00Z", "expire_at": "2026-08-20T13:35:00Z", "job_status": "failed"}
+]
+

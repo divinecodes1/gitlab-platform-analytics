@@ -75,4 +75,3 @@ def test_cleanup_score_is_bounded_and_explainable() -> None:
         archived=True,
     )
     assert score == 100
-

@@ -5,7 +5,6 @@ ARG PYTHON_VERSION=3.12
 FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_CACHE_DIR=1 \
     VIRTUAL_ENV=/opt/venv
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
@@ -14,8 +13,7 @@ WORKDIR /build
 RUN python -m venv "${VIRTUAL_ENV}"
 COPY requirements.txt ./
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python -m pip install --upgrade pip setuptools wheel && \
-    python -m pip install --requirement requirements.txt
+    python -m pip install --no-compile --requirement requirements.txt
 
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
