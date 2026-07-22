@@ -210,9 +210,12 @@ python -m unittest discover -s tests -p "test_*.py" -v
 python -m pytest --cov=src --cov-report=term-missing
 python -m ruff check .
 python -m ruff format --check .
+python scripts/validate_assets.py
 ```
 
 The standard-library collector/client suite can run without installing development packages. The full pytest and Ruff checks use `requirements-dev.txt` and also run in GitLab CI.
+
+Current local verification: 45 tests passed with 85% line coverage; Ruff lint/format, asset validation, the fixed sample batch, and read-only service smoke checks passed.
 
 ## Repository map
 

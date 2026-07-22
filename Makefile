@@ -1,4 +1,4 @@
-.PHONY: demo run collect serve test lint format-check compose-up compose-down
+.PHONY: demo run collect serve test lint format-check validate compose-up compose-down
 
 demo:
 	python -m src.main run --source sample --as-of 2026-07-22T00:00:00Z --summary-provider rules
@@ -21,9 +21,11 @@ lint:
 format-check:
 	python -m ruff format --check .
 
+validate:
+	python scripts/validate_assets.py
+
 compose-up:
 	docker compose up --build
 
 compose-down:
 	docker compose down
-

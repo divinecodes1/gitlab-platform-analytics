@@ -21,6 +21,7 @@ data/processed/*.json
 !data/processed/.gitkeep
 reports/*.csv
 reports/*.json
+reports/*.ndjson
 reports/*.md
 reports/*.prom
 reports/*.html
@@ -31,4 +32,3 @@ reports/*.html
 .vscode/
 .DS_Store
 Thumbs.db
-

@@ -43,7 +43,7 @@ GitLab stage ordering remains `lint → test → security → build → report`;
 
 | Job | Image/tool | What it does | Retained evidence / gate |
 | --- | --- | --- | --- |
-| `lint` | Python 3.12, Ruff | Checks imports/style and formatting | Fails on violations |
+| `lint` | Python 3.12, Ruff, PyYAML | Checks imports/style, formatting, JSON/NDJSON, YAML/TOML, Kibana references, and Grafana metric contracts | Fails on violations |
 | `unit_tests` | Pytest + pytest-cov | Runs the test suite and coverage | JUnit and Cobertura XML for 14 days |
 | `container_candidate` | Rootless BuildKit 0.19.0 | Builds one OCI archive without Docker-in-Docker | `container-image.tar` for one day |
 | `gitleaks` | Gitleaks 8.24.2 | Scans Git history with default rules plus `security/gitleaks.toml` | Redacted JSON for 30 days; findings fail the job |
@@ -82,6 +82,7 @@ Run the Python quality gates:
 python -m pip install --requirement requirements-dev.txt
 python -m ruff check .
 python -m ruff format --check .
+python scripts/validate_assets.py
 python -m pytest --cov=src --cov-report=term-missing
 ```
 

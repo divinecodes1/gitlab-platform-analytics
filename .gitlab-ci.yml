@@ -54,6 +54,7 @@ lint:
   script:
     - python -m ruff check --output-format=gitlab .
     - python -m ruff format --check .
+    - python scripts/validate_assets.py
 
 unit_tests:
   extends: .python_job

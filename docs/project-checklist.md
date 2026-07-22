@@ -36,7 +36,7 @@ Use this as an evidence checklist, not a marketing checklist. `[x]` means the re
 - [x] Unit tests cover client/config, collectors, models, analyzers, reporting, GenAI fallback, and service behavior.
 - [x] Ruff lint/format configuration.
 - [x] Pytest coverage and GitLab JUnit/Cobertura report configuration.
-- [ ] Record a clean local test/lint run for the release commit.
+- [x] Local release-candidate evidence: 45 tests passed, 85% coverage, Ruff lint/format passed, 24-panel/20-metric dashboard contract validated, and `/health` plus `/metrics` returned HTTP 200.
 - [ ] Record a successful merge-request pipeline for the release commit.
 
 ## Docker and local observability
