@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gitlab-platform-analytics"
+version = "0.1.0"
+description = "GitLab platform analytics, cleanup automation, and reporting"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Project Maintainer"}]
+dependencies = []
+
+[project.optional-dependencies]
+similarity = ["rapidfuzz>=3.0,<4.0"]
+dev = [
+  "pytest>=8.0,<10.0",
+  "pytest-cov>=5.0,<8.0",
+  "ruff>=0.9,<1.0",
+]
+
+[project.scripts]
+gitlab-analytics = "src.main:main"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+

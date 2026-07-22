@@ -1,0 +1,7 @@
+title = "GitLab Platform Analytics secret-scanning policy"
+
+[extend]
+useDefault = true
+
+# Keep the default Gitleaks rules intact. Example values are deliberately written
+# as obvious placeholders so they do not require broad path-based allowlists.

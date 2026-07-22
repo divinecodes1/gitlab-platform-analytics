@@ -1,0 +1,200 @@
+name: gitlab-platform-analytics
+
+x-analytics-environment: &analytics-environment
+  GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
+  GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+  GITLAB_GROUP_ID: ${GITLAB_GROUP_ID:-}
+  REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-30}
+  SAMPLE_DATA_DIR: /app/data/sample
+  OUTPUT_DIR: /app/reports
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  INACTIVITY_DAYS: ${INACTIVITY_DAYS:-90}
+  ARCHIVE_DAYS: ${ARCHIVE_DAYS:-365}
+  LARGE_REPOSITORY_MB: ${LARGE_REPOSITORY_MB:-500}
+  STALE_ARTIFACT_DAYS: ${STALE_ARTIFACT_DAYS:-30}
+  DUPLICATE_THRESHOLD: ${DUPLICATE_THRESHOLD:-82}
+  ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-http://elasticsearch:9200}
+  ELASTICSEARCH_INDEX_PREFIX: ${ELASTICSEARCH_INDEX_PREFIX:-gitlab-platform-analytics}
+  ENABLE_EXTERNAL_LLM: ${ENABLE_EXTERNAL_LLM:-false}
+  OLLAMA_URL: ${OLLAMA_URL:-}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+  OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
+  DATABASE_URL: ${DATABASE_URL:-}
+
+x-runtime-security: &runtime-security
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  analytics:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gitlab-platform-analytics:local
+    entrypoint: ["/bin/sh", "-ec"]
+    command: |
+      python -m src.main run --source auto
+      exec python -m src.main serve --host 0.0.0.0 --port 8080
+    init: true
+    restart: unless-stopped
+    read_only: true
+    <<: *runtime-security
+    environment: *analytics-environment
+    ports:
+      - "127.0.0.1:${ANALYTICS_PORT:-8080}:8080"
+    volumes:
+      - ./data/raw:/app/data/raw
+      - ./data/processed:/app/data/processed
+      - ./reports:/app/reports
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+    networks:
+      - analytics
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_STACK_VERSION:-8.17.3}
+    restart: unless-stopped
+    <<: *runtime-security
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      bootstrap.memory_lock: "true"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "127.0.0.1:${ELASTICSEARCH_PORT:-9200}:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    networks:
+      - analytics
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:${ELASTIC_STACK_VERSION:-8.17.3}
+    restart: unless-stopped
+    <<: *runtime-security
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      XPACK_SECURITY_ENABLED: "false"
+      TELEMETRY_OPTIN: "false"
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:5601/api/status' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - analytics
+
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.2.1}
+    restart: unless-stopped
+    <<: *runtime-security
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      analytics:
+        condition: service_healthy
+    networks:
+      - analytics
+
+  grafana:
+    image: grafana/grafana:${GRAFANA_VERSION:-11.5.2}
+    restart: unless-stopped
+    <<: *runtime-security
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    secrets:
+      - grafana_admin_password
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - analytics
+
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-17.4-bookworm}
+    profiles: ["postgres"]
+    restart: unless-stopped
+    <<: *runtime-security
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gitlab_analytics}
+      POSTGRES_DB: ${POSTGRES_DB:-gitlab_analytics}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - analytics
+
+secrets:
+  grafana_admin_password:
+    environment: GRAFANA_ADMIN_PASSWORD
+  postgres_password:
+    environment: POSTGRES_PASSWORD
+
+volumes:
+  elasticsearch-data:
+  prometheus-data:
+  grafana-data:
+  postgres-data:
+
+networks:
+  analytics:
+    driver: bridge

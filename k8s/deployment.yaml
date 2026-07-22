@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitlab-platform-analytics
+  namespace: gitlab-analytics
+  labels:
+    app.kubernetes.io/name: gitlab-platform-analytics
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: gitlab-platform-analytics
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gitlab-platform-analytics
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gitlab-platform-analytics
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: gitlab-platform-analytics
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8080"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: initialize-analytics
+          image: registry.gitlab.com/your-group/gitlab-platform-analytics:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "src.main"]
+          args: ["run", "--source", "auto"]
+          envFrom:
+            - configMapRef:
+                name: gitlab-analytics-config
+            - secretRef:
+                name: gitlab-analytics-secrets
+                optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+              ephemeral-storage: 128Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+          volumeMounts:
+            - name: raw-data
+              mountPath: /app/data/raw
+            - name: processed-data
+              mountPath: /app/data/processed
+            - name: reports
+              mountPath: /app/reports
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: analytics
+          image: registry.gitlab.com/your-group/gitlab-platform-analytics:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "src.main"]
+          args: ["serve", "--host", "0.0.0.0", "--port", "8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: gitlab-analytics-config
+            - secretRef:
+                name: gitlab-analytics-secrets
+                optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+              ephemeral-storage: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+              ephemeral-storage: 512Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: raw-data
+              mountPath: /app/data/raw
+            - name: processed-data
+              mountPath: /app/data/processed
+            - name: reports
+              mountPath: /app/reports
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: raw-data
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: processed-data
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: reports
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

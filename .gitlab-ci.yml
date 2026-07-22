@@ -1,0 +1,196 @@
+stages:
+  - lint
+  - test
+  - security
+  - build
+  - report
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+
+default:
+  interruptible: true
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+variables:
+  PYTHON_VERSION: "3.12"
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  RUFF_CACHE_DIR: "$CI_PROJECT_DIR/.cache/ruff"
+  TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.cache/trivy"
+  TRIVY_NO_PROGRESS: "true"
+  ANALYTICS_SOURCE: "auto"
+
+.python_job:
+  image: python:${PYTHON_VERSION}-slim-bookworm
+  cache:
+    key:
+      files:
+        - requirements.txt
+        - requirements-dev.txt
+    paths:
+      - .cache/pip
+      - .cache/ruff
+    policy: pull-push
+  before_script:
+    - python -m pip install --requirement requirements-dev.txt
+
+lint:
+  extends: .python_job
+  stage: lint
+  script:
+    - python -m ruff check --output-format=gitlab .
+    - python -m ruff format --check .
+
+unit_tests:
+  extends: .python_job
+  stage: test
+  script:
+    - python -m pytest --junitxml=junit.xml --cov=src --cov-report=term-missing --cov-report=xml:coverage.xml
+  coverage: '/TOTAL.*\s+(\d{1,3}(?:\.\d+)?%)/'
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - junit.xml
+      - coverage.xml
+    reports:
+      junit: junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+
+# Build an OCI archive without a Docker daemon. Security jobs scan this exact
+# candidate before the build stage is allowed to publish it.
+container_candidate:
+  stage: test
+  image:
+    name: moby/buildkit:v0.19.0-rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+  needs:
+    - lint
+  script:
+    - >-
+      buildctl-daemonless.sh build
+      --frontend dockerfile.v0
+      --local context=.
+      --local dockerfile=.
+      --opt filename=Dockerfile
+      --output type=oci,dest=container-image.tar,name=${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHA}
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - container-image.tar
+
+gitleaks:
+  stage: security
+  image:
+    name: ghcr.io/gitleaks/gitleaks:v8.24.2
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - gitleaks git --config security/gitleaks.toml --redact --report-format json --report-path gitleaks.json --exit-code 1 .
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - gitleaks.json
+
+trivy_filesystem:
+  stage: security
+  image:
+    name: aquasec/trivy:0.58.2
+    entrypoint: [""]
+  cache:
+    key: trivy-db
+    paths:
+      - .cache/trivy
+    policy: pull-push
+  script:
+    - trivy fs --config security/trivy.yaml --exit-code 0 --format cyclonedx --output trivy-fs-sbom.cdx.json .
+    - trivy fs --config security/trivy.yaml --format json --output trivy-filesystem.json .
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - trivy-filesystem.json
+      - trivy-fs-sbom.cdx.json
+    reports:
+      cyclonedx: trivy-fs-sbom.cdx.json
+
+trivy_container:
+  stage: security
+  image:
+    name: aquasec/trivy:0.58.2
+    entrypoint: [""]
+  needs:
+    - job: container_candidate
+      artifacts: true
+  cache:
+    key: trivy-db
+    paths:
+      - .cache/trivy
+    policy: pull-push
+  script:
+    - trivy image --config security/trivy.yaml --exit-code 0 --format cyclonedx --output trivy-image-sbom.cdx.json --input container-image.tar
+    - trivy image --config security/trivy.yaml --format json --output trivy-image.json --input container-image.tar
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - trivy-image.json
+      - trivy-image-sbom.cdx.json
+    reports:
+      cyclonedx: trivy-image-sbom.cdx.json
+
+# Skopeo publishes the already-scanned OCI archive, so no privileged Docker-in-
+# Docker service is required and the pushed bytes match the scanned candidate.
+publish_container:
+  stage: build
+  image:
+    name: quay.io/skopeo/stable:v1.17.0
+    entrypoint: [""]
+  interruptible: false
+  needs:
+    - job: container_candidate
+      artifacts: true
+    - job: gitleaks
+      artifacts: false
+    - job: trivy_filesystem
+      artifacts: false
+    - job: trivy_container
+      artifacts: false
+  script:
+    - skopeo copy --retry-times 3 --dest-creds "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" "oci-archive:container-image.tar" "docker://${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHA}"
+    - if [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH}" ]; then skopeo copy --retry-times 3 --dest-creds "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" "oci-archive:container-image.tar" "docker://${CI_REGISTRY_IMAGE}:latest"; fi
+    - if [ -n "${CI_COMMIT_TAG:-}" ]; then skopeo copy --retry-times 3 --dest-creds "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" "oci-archive:container-image.tar" "docker://${CI_REGISTRY_IMAGE}:${CI_COMMIT_TAG}"; fi
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+analytics_report:
+  extends: .python_job
+  stage: report
+  script:
+    - mkdir -p data/raw data/processed reports
+    - python -m src.main run --source "${ANALYTICS_SOURCE}"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - data/raw/
+      - data/processed/
+      - reports/

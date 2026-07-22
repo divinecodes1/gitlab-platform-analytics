@@ -1,0 +1,20 @@
+groups:
+  - name: gitlab-platform-analytics
+    rules:
+      - alert: AnalyticsServiceDown
+        expr: up{job="gitlab-platform-analytics"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: GitLab analytics metrics endpoint is unavailable
+          description: Prometheus has been unable to scrape the analytics service for two minutes.
+
+      - alert: AnalyticsMetricsScrapeSlow
+        expr: scrape_duration_seconds{job="gitlab-platform-analytics"} > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: GitLab analytics metrics scrape is slow
+          description: Metrics collection has taken longer than five seconds for ten minutes.

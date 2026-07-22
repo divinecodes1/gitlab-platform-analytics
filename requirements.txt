@@ -1,0 +1,4 @@
+# The runtime is deliberately standard-library only. Install rapidfuzz for
+# faster duplicate-name matching; the application falls back to difflib.
+rapidfuzz>=3.0,<4.0
+
