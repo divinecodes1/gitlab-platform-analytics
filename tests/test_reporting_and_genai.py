@@ -1,10 +1,29 @@
 from __future__ import annotations
 
 import csv
+import json
+from dataclasses import replace
+from urllib.error import URLError
 
-from src.genai.recommendation_summarizer import deterministic_summary
+from src.config import Settings
+from src.genai.recommendation_summarizer import RecommendationSummarizer, deterministic_summary
+from src.reporting.elasticsearch_sink import ElasticsearchSink
 from src.reporting.prometheus_exporter import render_prometheus_metrics
 from src.reporting.tableau_exporter import export_tableau_workbooks
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return self.payload
 
 
 def test_deterministic_summary_is_evidence_grounded_and_requires_approval() -> None:
@@ -92,3 +111,80 @@ def test_tableau_exports_have_stable_headers(tmp_path) -> None:
     assert rows[0]["project_id"] == "7"
     assert rows[0]["project_name"] == "demo-service"
     assert "cleanup_score" in rows[0]
+
+
+def test_openai_summary_uses_bounded_responses_request(monkeypatch) -> None:
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data)
+        captured["timeout"] = timeout
+        return FakeResponse(
+            {
+                "output": [
+                    {"content": [{"type": "output_text", "text": "## Findings\nEvidence only."}]}
+                ]
+            }
+        )
+
+    monkeypatch.setattr("src.genai.recommendation_summarizer.urlopen", fake_open)
+    settings = replace(
+        Settings.from_env(),
+        enable_external_llm=True,
+        openai_api_key="test-secret",
+        openai_base_url="https://api.openai.test/v1",
+    )
+
+    summary, provider = RecommendationSummarizer(settings).summarize(
+        {"kpis": {"total_projects": 2}}, provider="openai"
+    )
+
+    assert provider == "openai"
+    assert "Evidence only" in summary
+    assert captured["url"] == "https://api.openai.test/v1/responses"
+    assert captured["body"]["store"] is False
+    assert captured["body"]["reasoning"] == {"effort": "low"}
+    assert "test-secret" not in json.dumps(captured["body"])
+
+
+def test_ollama_failure_falls_back_to_deterministic_summary(monkeypatch) -> None:
+    def fail_open(_request, timeout):
+        raise URLError(f"offline after {timeout}s")
+
+    monkeypatch.setattr("src.genai.recommendation_summarizer.urlopen", fail_open)
+    settings = replace(
+        Settings.from_env(),
+        enable_external_llm=True,
+        ollama_url="http://127.0.0.1:11434",
+    )
+
+    summary, provider = RecommendationSummarizer(settings).summarize(
+        {"kpis": {"total_projects": 4}}, provider="ollama"
+    )
+
+    assert provider == "rules-fallback"
+    assert "Projects analyzed: 4" in summary
+
+
+def test_elasticsearch_sink_emits_bulk_ndjson(monkeypatch) -> None:
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = request.data.decode()
+        captured["timeout"] = timeout
+        return FakeResponse({"errors": False, "items": [{"index": {"status": 201}}]})
+
+    monkeypatch.setattr("src.reporting.elasticsearch_sink.urlopen", fake_open)
+
+    count = ElasticsearchSink("http://elastic.test:9200", "analytics", 7).index_documents(
+        [{"event_type": "platform_kpis", "total_projects": 2}]
+    )
+
+    assert count == 1
+    assert captured["url"] == "http://elastic.test:9200/_bulk"
+    lines = captured["body"].splitlines()
+    assert json.loads(lines[0])["index"]["_index"].startswith("analytics-")
+    assert json.loads(lines[1])["event_type"] == "platform_kpis"
+    assert captured["timeout"] == 7

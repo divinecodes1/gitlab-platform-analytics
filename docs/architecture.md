@@ -101,7 +101,7 @@ sequenceDiagram
     participant ES as Elasticsearch (optional)
     participant Human as Platform/owner reviewer
 
-    Runner->>Source: Read project, pipeline, artifact, branch metadata
+    Runner->>Source: Read project, pipeline, artifact, branch, and recent-commit metadata
     Source-->>Runner: Normalized records
     Runner->>Engine: Analyze at UTC reference time
     Engine-->>Runner: KPIs, findings, scores, reasons
@@ -126,7 +126,7 @@ sequenceDiagram
 | Tableau extracts | `reports/tableau_*.csv` | Stable flat schemas documented in `dashboards/tableau-export-guide.md` |
 | Prometheus | `reports/metrics.prom` and `/metrics` | Aggregate KPI gauges plus inactivity-age and per-namespace storage series |
 | Elasticsearch | `reports/elasticsearch_export.ndjson` | One JSON document per line; optionally indexed into `gitlab-platform-analytics-YYYY.MM.DD` |
-| Executive summary | `reports/executive_summary.md` | Rule-based by default; external providers are opt-in and fall back safely |
+| Executive summaries | `reports/executive_summary.md`, `executive_summary.html` | Markdown is rule/LLM summarized; HTML is a dashboard-style report; external providers are opt-in and fall back safely |
 
 Report files are replaced atomically where the reporter supports it. The HTTP service is intentionally read-only and adds `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 

@@ -137,9 +137,7 @@ class Settings:
             inactivity_days=_integer("INACTIVITY_DAYS", 90, 1),
             large_repository_mb=_integer("LARGE_REPOSITORY_MB", 500, 1),
             large_artifact_mb=_integer("LARGE_ARTIFACT_MB", 100, 1),
-            excessive_artifact_storage_mb=_integer(
-                "EXCESSIVE_ARTIFACT_STORAGE_MB", 500, 1
-            ),
+            excessive_artifact_storage_mb=_integer("EXCESSIVE_ARTIFACT_STORAGE_MB", 500, 1),
             stale_artifact_days=_integer("STALE_ARTIFACT_DAYS", 30, 1),
             duplicate_threshold=_integer("DUPLICATE_THRESHOLD", 82, 1),
             commit_lookback_days=_integer("COMMIT_LOOKBACK_DAYS", 90, 1),

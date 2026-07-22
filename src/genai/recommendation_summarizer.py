@@ -68,9 +68,7 @@ def _kpis(analysis: Mapping[str, Any]) -> dict[str, float]:
         ),
         "ci_cd_adoption_rate": _number(candidate, "ci_cd_adoption_rate"),
         "recent_commits": _number(candidate, "recent_commits"),
-        "active_developers_recent_window": _number(
-            candidate, "active_developers_recent_window"
-        ),
+        "active_developers_recent_window": _number(candidate, "active_developers_recent_window"),
         "storage_cleanup_potential_mb": _number(
             candidate,
             "storage_cleanup_potential_mb",

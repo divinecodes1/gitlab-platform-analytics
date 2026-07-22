@@ -23,7 +23,7 @@ Use this as an evidence checklist, not a marketing checklist. `[x]` means the re
 - [x] Full analysis JSON and processed latest snapshot.
 - [x] Cleanup, platform usage, and pipeline trend CSV reports.
 - [x] Stable Tableau project, daily pipeline, and cleanup schemas.
-- [x] Rule-based executive summary.
+- [x] Rule-based Markdown executive summary and standalone HTML report.
 - [x] Opt-in Ollama and OpenAI summary providers with deterministic fallback.
 - [x] Plain analytics-event NDJSON plus optional Elasticsearch bulk sink.
 - [x] Prometheus text exposition using aggregate gauges plus labeled inactivity and namespace series.

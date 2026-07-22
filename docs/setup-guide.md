@@ -45,7 +45,7 @@ Then open or query:
 | --- | --- | --- |
 | `sample` | `--source sample` | Loads the fictional files in `SAMPLE_DATA_DIR` |
 | `raw` | `--source raw` | Loads a previously collected snapshot from `RAW_DATA_DIR` |
-| `live` | `--source live` | Calls GitLab and overwrites the four normalized raw JSON files |
+| `live` | `--source live` | Calls GitLab and overwrites the five normalized raw JSON files |
 | `auto` | Default | Chooses `live` when `GITLAB_TOKEN` is non-empty; otherwise chooses `sample` |
 
 Raw and sample directories require `projects.json`. Missing `pipelines.json`, `artifacts.json`, `branches.json`, or `commits.json` are treated as empty arrays. A file may be a JSON array or an object whose `items` or `data` property contains the array.
@@ -187,7 +187,7 @@ The current `emptyDir` volumes are ephemeral. A CronJob pod's reports disappear 
 
 | Symptom | Check |
 | --- | --- |
-| `auto` unexpectedly calls GitLab | Unset `GITLAB_TOKEN`; placeholder text counts as a token |
+| `auto` unexpectedly calls GitLab | Clear `GITLAB_TOKEN` and `GITLAB_TOKEN_FILE`; any non-empty resolved token selects live mode |
 | `/health` returns 503 | Run analysis first and verify `OUTPUT_DIR/analysis_snapshot.json` |
 | Grafana says “No data” | Confirm analytics is healthy, Prometheus target is UP, and the selected time range includes a scrape |
 | Kibana dashboard is empty | Run with `--export-elasticsearch`, then set a time range containing `generated_at` |
