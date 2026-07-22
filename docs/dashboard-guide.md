@@ -45,8 +45,19 @@ The dashboard uses `max(...)` rather than `sum(...)` so identical snapshots scra
 | Pipeline success | `gitlab_analytics_pipeline_success_ratio` | ratio from 0–1; exporter converts KPI percent to ratio |
 | Artifact cleanup potential | `gitlab_analytics_cleanup_potential_bytes` | bytes; exporter converts KPI MiB to bytes |
 | Cleanup candidates | `gitlab_analytics_cleanup_candidates` | count |
+| CI/CD adoption | `gitlab_analytics_ci_adoption_ratio` | ratio from 0–1 |
+| Large artifacts | `gitlab_analytics_large_artifacts` | count |
+| Artifact retention issues | `gitlab_analytics_artifact_retention_issues` | count |
+| Repository storage | `gitlab_analytics_repository_storage_bytes` | bytes |
+| Total project storage | `gitlab_analytics_total_storage_bytes` | bytes |
+| Artifact storage | `gitlab_analytics_artifact_storage_bytes` | bytes |
+| Recent commits | `gitlab_analytics_recent_commits` | count inside `COMMIT_LOOKBACK_DAYS` |
+| Active recent developers | `gitlab_analytics_active_developers` | distinct normalized commit authors; not productivity |
+| Inactive age bands | `gitlab_analytics_inactive_age_bucket{bucket=...}` | count per mutually exclusive age bucket |
+| Namespace storage | `gitlab_analytics_namespace_storage_bytes{namespace=...}` | bytes per namespace |
+| Namespace cleanup potential | `gitlab_analytics_namespace_cleanup_potential_bytes{namespace=...}` | stale artifact bytes per namespace |
 
-Every exporter metric is a gauge with `source="gitlab-platform-analytics"`. The snapshot changes only when `run` executes; Prometheus creates a time series by scraping the current value every 15 seconds and retains it for 15 days in the Compose volume.
+Aggregate exporter metrics are gauges with `source="gitlab-platform-analytics"`; bucket and namespace gauges use their dimensional labels. The snapshot changes only when `run` executes; Prometheus creates a time series by scraping the current value every 15 seconds and retains it for 15 days in the Compose volume.
 
 Useful PromQL checks:
 

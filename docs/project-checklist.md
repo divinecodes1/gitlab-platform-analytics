@@ -5,7 +5,7 @@ Use this as an evidence checklist, not a marketing checklist. `[x]` means the re
 ## Core analytics
 
 - [x] Paginated GitLab v4 client with typed HTTP/connection/response errors.
-- [x] Project, pipeline, artifact/job, and branch collectors.
+- [x] Project, pipeline, artifact/job, branch, and bounded recent-commit collectors.
 - [x] Normalized Project, Pipeline, Artifact, and Branch models.
 - [x] `sample`, `raw`, `live`, and token-sensitive `auto` source modes.
 - [x] Synthetic data covering active/inactive, duplicates, large storage, stale artifacts, missing CI, and failures.

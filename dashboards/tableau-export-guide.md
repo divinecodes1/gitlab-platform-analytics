@@ -46,18 +46,16 @@ The bundled sample is fictional. With its fixed reference time the three extract
 | `commit_count` | Number (whole) | Reported/fixture commit count |
 | `pipeline_count` | Number (whole) | Project-level pipeline count |
 | `pipeline_success_rate` | Number (decimal) | Successful pipelines as a percentage from 0–100 |
+| `has_ci` | Boolean | Analyzer result using count, last status, or last-pipeline timestamp evidence |
 | `open_merge_requests` | Number (whole) | Open merge requests when available |
 | `open_issues` | Number (whole) | Open issues when available |
 | `inactive` | Boolean | Whether the cross-signal detector met `INACTIVITY_DAYS` |
+| `days_inactive` | Number (whole) | Engine-derived age of the latest project, pipeline, or branch-head activity signal |
 | `cleanup_score` | Number (whole) | 0–100 human-review priority score; zero means no emitted candidate |
+| `cleanup_priority` | String dimension | Score-derived Critical, High, Medium, Low, or None |
+| `recent_commit_count` | Number (whole) | Commit records collected for the project inside `COMMIT_LOOKBACK_DAYS` |
 
-For a display-only project activity age, create an **Analysis As Of** date parameter and:
-
-```text
-DATEDIFF('day', DATE([last_activity_at]), [Analysis As Of])
-```
-
-Name it `Project-reported activity age`. Do not label it the engine's exact `days_inactive`: the engine also considers branch commits and pipeline activity.
+Use `days_inactive` for an inactivity-by-age view because it matches the engine's cross-signal rule. `last_activity_at` remains useful as the original GitLab project field, but can differ from that age when pipeline or branch-head activity is newer.
 
 ## Pipeline trend dictionary
 
@@ -115,11 +113,9 @@ Tableau percentage formatting expects a 0–1 value, while CSV rate fields are 0
 ```
 
 ```text
-// CI/CD Adopted (project-level approximation)
-[pipeline_count] > 0
+// CI/CD Adopted
+[has_ci]
 ```
-
-The last field is a visualization convenience. The Python analyzer also treats a last-pipeline status or timestamp as CI evidence.
 
 Use an explicit priority sort:
 
@@ -149,8 +145,8 @@ END
 - Source: project usage.
 - Filter: `inactive = True`.
 - Rows: `project_name`, nested under `namespace`.
-- Columns: `Project-reported activity age` or `cleanup_score`.
-- Tooltip: `last_activity_at`, open work, and the caveat that age is project-reported rather than the exact cross-signal rule age.
+- Columns: `days_inactive` or `cleanup_score`.
+- Tooltip: `last_activity_at`, open work, cleanup priority, and the cross-signal age.
 
 ### Pipeline trend
 
@@ -170,7 +166,7 @@ END
 
 ### Developer/platform usage
 
-The current stable Tableau exports contain project and pipeline activity, not developer identities. Use namespace/project activity and CI/CD adoption as platform-usage views. Developer-level branch-author trends exist in `analysis_snapshot.json` but are intentionally not included in these CSV contracts; do not imply individual productivity from incomplete branch-head metadata.
+The stable project extract exposes `recent_commit_count` but not developer identities. Use namespace/project activity and CI/CD adoption as platform-usage views. Aggregate monthly developer activity exists in `analysis_snapshot.json` with no published names/emails; do not imply individual productivity from incomplete commit metadata.
 
 ## Dashboard layout and filters
 
